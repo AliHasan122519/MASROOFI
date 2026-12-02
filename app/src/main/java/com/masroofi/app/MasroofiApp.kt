@@ -29,6 +29,9 @@ class AppContainer(val context: Context) {
     val reconciliation = ReconciliationService(db, ledger)
     val reports = ReportsRepository(db)
     val assistant = FinancialAssistant(db, reports)
+    val reportBuilder = com.masroofi.app.export.ReportBuilder(db, reports)
+    val exporter = com.masroofi.app.export.Exporter(context)
+    val backup = com.masroofi.app.backup.BackupService(context, db)
 
     suspend fun initialize() {
         classifier.seedDefaults()

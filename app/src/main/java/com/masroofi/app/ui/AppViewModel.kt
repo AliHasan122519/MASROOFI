@@ -25,16 +25,20 @@ data class HomeState(
 data class TxFilter(
     val query: String = "", val from: Long? = null, val to: Long? = null, val minAmount: Long? = null, val maxAmount: Long? = null,
     val bankCode: String? = null, val accountId: Long? = null, val kind: TxKind? = null, val categoryId: Long? = null,
-    val status: TxStatus? = null, val direction: TxDirection? = null
+    val status: TxStatus? = null, val direction: TxDirection? = null, val treatment: Treatment? = null
 ) {
     val active get() = this != TxFilter()
 }
+
+/** Atomic start-up snapshot; the flow stays null until user, settings and accounts have all been read once (prevents onboarding flashes). */
+data class Boot(val user: UserEntity?, val settings: Map<String, String>, val accounts: List<AccountEntity>)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     val c: AppContainer = (app as MasroofiApp).container
     private val db get() = c.db
 
+    val boot: StateFlow<Boot?> = combine(db.users().observeUser(), c.settings.all, db.accounts().observeActive()) { u, st, a -> Boot(u, st, a) }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val user = db.users().observeUser().stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val settings = c.settings.all.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val accounts = db.accounts().observeActive().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -99,6 +103,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         f.categoryId?.let { where += "categoryId = ?"; args += it }
         f.status?.let { where += "status = ?"; args += it.name }
         f.direction?.let { where += "direction = ?"; args += it.name }
+        f.treatment?.let { where += "treatment = ?"; args += it.name }
         val sql = "SELECT * FROM transactions" + (if (where.isEmpty()) "" else " WHERE " + where.joinToString(" AND ")) + " ORDER BY occurredAt DESC, id DESC LIMIT 1000"
         return androidx.sqlite.db.SimpleSQLiteQuery(sql, args.toTypedArray())
     }

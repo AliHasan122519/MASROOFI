@@ -1,8 +1,73 @@
 package com.masroofi.app
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.view.WindowManager
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.compose.material3.Text
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { Text("مصروفي") } }
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.*
+import com.masroofi.app.ui.AppRoot
+import com.masroofi.app.ui.AppViewModel
+
+/** FragmentActivity (not ComponentActivity) because BiometricPrompt needs it. */
+class MainActivity : FragmentActivity() {
+    private val vm: AppViewModel by viewModels()
+    private var lockedState by mutableStateOf(false)
+    private var stoppedAt = 0L
+
+    private val pin get() = (application as MasroofiApp).container.pin
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        applySecureFlag()
+        lockedState = pin.lockEnabled && savedInstanceState == null     // cold start requires the PIN; a recreation keeps the current state
+        if (savedInstanceState != null) lockedState = savedInstanceState.getBoolean("locked", pin.lockEnabled)
+        setContent {
+            val askNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+            AppRoot(
+                vm = vm, locked = lockedState && pin.lockEnabled, onUnlocked = { lockedState = false },
+                biometric = if (pin.biometricEnabled && canBiometric()) ({ promptBiometric() }) else null,
+                onSecureChanged = { applySecureFlag() },
+                requestNotificationPermission = {
+                    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            )
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putBoolean("locked", lockedState) }
+
+    override fun onStop() { super.onStop(); stoppedAt = System.currentTimeMillis() }
+
+    override fun onStart() {
+        super.onStart()
+        if (stoppedAt > 0 && pin.lockEnabled && System.currentTimeMillis() - stoppedAt >= pin.lockTimeoutSeconds * 1000L) lockedState = true
+        stoppedAt = 0
+    }
+
+    private fun applySecureFlag() {
+        if (pin.secureScreen) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    private fun canBiometric() = BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+
+    private fun promptBiometric() {
+        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { lockedState = false }
+        })
+        prompt.authenticate(
+            BiometricPrompt.PromptInfo.Builder().setTitle("فتح مصروفي").setSubtitle("استخدم بصمتك أو وجهك").setNegativeButtonText("استخدام الرمز")
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG).build()
+        )
+    }
 }
