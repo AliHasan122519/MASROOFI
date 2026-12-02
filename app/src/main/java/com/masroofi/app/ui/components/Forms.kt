@@ -28,7 +28,7 @@ fun <T> DropdownField(
     var open by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(open, { open = !open }, modifier.fillMaxWidth()) {
         OutlinedTextField(
-            value = selected?.let(text) ?: "", onValueChange = {}, readOnly = true, label = { Text(label) },
+            value = if (selected != null) text(selected) else if (options.any { it == null }) text(options.first { it == null }) else "", onValueChange = {}, readOnly = true, label = { Text(label) },
             placeholder = { Text(placeholder) }, isError = error != null, supportingText = { error?.let { Text(it) } },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) }, shape = MaterialTheme.shapes.small,
             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()

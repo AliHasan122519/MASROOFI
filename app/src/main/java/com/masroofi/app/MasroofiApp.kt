@@ -14,10 +14,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /** Manual dependency container (no DI framework: fewer moving parts, trivially testable). */
-class AppContainer(val context: Context) {
+class AppContainer(val context: Context, val db: AppDatabase = AppDatabase.create(context), val cipher: PayloadCipher = KeystoreCipher()) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val db: AppDatabase = AppDatabase.create(context)
-    val cipher = KeystoreCipher()
     val pin = PinManager(context)
     val settings = SettingsRepository(db)
     val ledger = LedgerRepository(db)

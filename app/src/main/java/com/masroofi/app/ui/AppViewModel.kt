@@ -34,8 +34,8 @@ data class TxFilter(
 data class Boot(val user: UserEntity?, val settings: Map<String, String>, val accounts: List<AccountEntity>)
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class AppViewModel(app: Application) : AndroidViewModel(app) {
-    val c: AppContainer = (app as MasroofiApp).container
+class AppViewModel @JvmOverloads constructor(app: Application, container: AppContainer? = null) : AndroidViewModel(app) {
+    val c: AppContainer = container ?: (app as MasroofiApp).container
     private val db get() = c.db
 
     val boot: StateFlow<Boot?> = combine(db.users().observeUser(), c.settings.all, db.accounts().observeActive()) { u, st, a -> Boot(u, st, a) }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
