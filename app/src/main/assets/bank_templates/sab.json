@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "bankCode": "sab",
+  "bankName": "البنك السعودي الأول",
+  "version": 1,
+  "packages": [],
+  "senders": [
+    "SAB",
+    "SABB",
+    "SaudiAwwal"
+  ],
+  "keywords": [
+    "السعودي الاول",
+    "السعودي الأول",
+    "sab bank",
+    "saudi awwal",
+    "sabb",
+    "saudi first"
+  ],
+  "kindRules": [],
+  "fields": {},
+  "notes": "قالب أولي للتعرف على البنك. صيغ رسائل البنك الفعلية يجب التحقق منها عبر مختبر القوالب ثم إضافة قواعد خاصة هنا (kindRules/fields) أو استيراد قالب محدّث."
+}

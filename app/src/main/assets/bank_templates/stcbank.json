@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "bankCode": "stcbank",
+  "bankName": "stc bank",
+  "version": 1,
+  "packages": [],
+  "senders": [
+    "stcbank",
+    "STCPAY",
+    "stc pay"
+  ],
+  "keywords": [
+    "stc bank",
+    "اس تي سي بنك",
+    "stcpay",
+    "stc pay"
+  ],
+  "kindRules": [],
+  "fields": {},
+  "notes": "قالب أولي للتعرف على البنك. صيغ رسائل البنك الفعلية يجب التحقق منها عبر مختبر القوالب ثم إضافة قواعد خاصة هنا (kindRules/fields) أو استيراد قالب محدّث."
+}

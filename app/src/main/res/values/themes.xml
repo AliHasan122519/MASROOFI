@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Masroofi" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">@color/ivory</item>
+    </style>
+    <style name="Theme.Masroofi.Splash" parent="Theme.Masroofi">
+        <item name="android:windowBackground">@color/emerald_900</item>
+    </style>
+</resources>

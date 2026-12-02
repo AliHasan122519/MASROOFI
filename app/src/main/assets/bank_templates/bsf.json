@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "bankCode": "bsf",
+  "bankName": "البنك السعودي الفرنسي",
+  "version": 1,
+  "packages": [],
+  "senders": [
+    "BSF",
+    "SaudiFransi",
+    "BSFr"
+  ],
+  "keywords": [
+    "السعودي الفرنسي",
+    "fransi",
+    "bsf",
+    "banque saudi fransi"
+  ],
+  "kindRules": [],
+  "fields": {},
+  "notes": "قالب أولي للتعرف على البنك. صيغ رسائل البنك الفعلية يجب التحقق منها عبر مختبر القوالب ثم إضافة قواعد خاصة هنا (kindRules/fields) أو استيراد قالب محدّث."
+}

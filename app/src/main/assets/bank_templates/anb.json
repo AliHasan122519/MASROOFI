@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "bankCode": "anb",
+  "bankName": "البنك العربي الوطني",
+  "version": 1,
+  "packages": [],
+  "senders": [
+    "ANB",
+    "ArabNational"
+  ],
+  "keywords": [
+    "العربي الوطني",
+    "arab national",
+    "anb"
+  ],
+  "kindRules": [],
+  "fields": {},
+  "notes": "قالب أولي للتعرف على البنك. صيغ رسائل البنك الفعلية يجب التحقق منها عبر مختبر القوالب ثم إضافة قواعد خاصة هنا (kindRules/fields) أو استيراد قالب محدّث."
+}

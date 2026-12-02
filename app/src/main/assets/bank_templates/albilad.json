@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "bankCode": "albilad",
+  "bankName": "بنك البلاد",
+  "version": 1,
+  "packages": [],
+  "senders": [
+    "ALBILAD",
+    "BankAlBilad",
+    "Albilad"
+  ],
+  "keywords": [
+    "بنك البلاد",
+    "bank albilad",
+    "albilad"
+  ],
+  "kindRules": [],
+  "fields": {},
+  "notes": "قالب أولي للتعرف على البنك. صيغ رسائل البنك الفعلية يجب التحقق منها عبر مختبر القوالب ثم إضافة قواعد خاصة هنا (kindRules/fields) أو استيراد قالب محدّث."
+}

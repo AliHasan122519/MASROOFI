@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "bankCode": "alinma",
+  "bankName": "مصرف الإنماء",
+  "version": 1,
+  "packages": [],
+  "senders": [
+    "Alinma",
+    "ALINMA",
+    "alinmabank"
+  ],
+  "keywords": [
+    "الانماء",
+    "الإنماء",
+    "alinma"
+  ],
+  "kindRules": [],
+  "fields": {},
+  "notes": "قالب أولي للتعرف على البنك. صيغ رسائل البنك الفعلية يجب التحقق منها عبر مختبر القوالب ثم إضافة قواعد خاصة هنا (kindRules/fields) أو استيراد قالب محدّث."
+}

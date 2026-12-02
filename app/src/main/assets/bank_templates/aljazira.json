@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "bankCode": "aljazira",
+  "bankName": "بنك الجزيرة",
+  "version": 1,
+  "packages": [],
+  "senders": [
+    "ALJAZIRA",
+    "BankAljazira",
+    "Aljazira"
+  ],
+  "keywords": [
+    "بنك الجزيره",
+    "بنك الجزيرة",
+    "aljazira",
+    "bank aljazira"
+  ],
+  "kindRules": [],
+  "fields": {},
+  "notes": "قالب أولي للتعرف على البنك. صيغ رسائل البنك الفعلية يجب التحقق منها عبر مختبر القوالب ثم إضافة قواعد خاصة هنا (kindRules/fields) أو استيراد قالب محدّث."
+}

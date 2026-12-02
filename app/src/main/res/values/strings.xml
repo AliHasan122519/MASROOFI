@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">مصروفي</string>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_transactions">العمليات</string>
+    <string name="nav_cards">البطاقات</string>
+    <string name="nav_reports">التقارير</string>
+    <string name="nav_account">حسابي</string>
+    <string name="listener_label">قارئ إشعارات مصروفي</string>
+    <string name="channel_alerts">التنبيهات المالية</string>
+    <string name="channel_transactions">العمليات المالية</string>
+    <string name="channel_bills">الفواتير والالتزامات</string>
+</resources>

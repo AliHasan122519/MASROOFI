@@ -1,0 +1,52 @@
+package com.masroofi.app
+
+import android.app.Application
+import android.content.Context
+import com.masroofi.app.data.db.AppDatabase
+import com.masroofi.app.data.repo.*
+import com.masroofi.app.platform.AndroidSystemNotifier
+import com.masroofi.app.security.KeystoreCipher
+import com.masroofi.app.security.PinManager
+import com.masroofi.app.work.Scheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/** Manual dependency container (no DI framework: fewer moving parts, trivially testable). */
+class AppContainer(val context: Context) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val db: AppDatabase = AppDatabase.create(context)
+    val cipher = KeystoreCipher()
+    val pin = PinManager(context)
+    val settings = SettingsRepository(db)
+    val ledger = LedgerRepository(db)
+    val classifier = CategoryClassifier(db)
+    val templates = TemplateRepository(db)
+    private val notifier = AndroidSystemNotifier(context)
+    val alerts = AlertCenter(db, settings, notifier)
+    val ingestor = NotificationIngestor(db, ledger, templates, cipher, classifier, alerts, settings)
+    val reconciliation = ReconciliationService(db, ledger)
+    val reports = ReportsRepository(db)
+    val assistant = FinancialAssistant(db, reports)
+
+    suspend fun initialize() {
+        classifier.seedDefaults()
+        templates.seedFromAssets(context)
+        ingestor.processUnprocessed()
+    }
+}
+
+class MasroofiApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+        container.scope.launch { container.initialize() }
+        Scheduler.scheduleAll(this)
+    }
+}
+
+val Context.container: AppContainer get() = (applicationContext as MasroofiApp).container

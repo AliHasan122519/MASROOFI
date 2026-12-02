@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "bankCode": "saib",
+  "bankName": "البنك السعودي للاستثمار",
+  "version": 1,
+  "packages": [],
+  "senders": [
+    "SAIB"
+  ],
+  "keywords": [
+    "السعودي للاستثمار",
+    "saib",
+    "saudi investment bank"
+  ],
+  "kindRules": [],
+  "fields": {},
+  "notes": "قالب أولي للتعرف على البنك. صيغ رسائل البنك الفعلية يجب التحقق منها عبر مختبر القوالب ثم إضافة قواعد خاصة هنا (kindRules/fields) أو استيراد قالب محدّث."
+}

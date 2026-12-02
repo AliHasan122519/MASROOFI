@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "bankCode": "gib",
+  "bankName": "بنك الخليج الدولي",
+  "version": 1,
+  "packages": [],
+  "senders": [
+    "GIB",
+    "GulfInternational"
+  ],
+  "keywords": [
+    "الخليج الدولي",
+    "gulf international bank",
+    "gib"
+  ],
+  "kindRules": [],
+  "fields": {},
+  "notes": "قالب أولي للتعرف على البنك. صيغ رسائل البنك الفعلية يجب التحقق منها عبر مختبر القوالب ثم إضافة قواعد خاصة هنا (kindRules/fields) أو استيراد قالب محدّث."
+}
