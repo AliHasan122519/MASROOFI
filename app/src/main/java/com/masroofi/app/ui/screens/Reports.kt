@@ -46,7 +46,7 @@ enum class ReportPeriod(val arabic: String) { DAY("يومي"), WEEK("أسبوع�
 }
 
 @Composable
-fun ReportsScreen(vm: AppViewModel, nav: NavController) {
+fun ReportsScreen(vm: AppViewModel, nav: NavController, onBack: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val accounts by vm.accounts.collectAsState()
@@ -78,7 +78,7 @@ fun ReportsScreen(vm: AppViewModel, nav: NavController) {
         }
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = { TopAppBar(title = { Text("التقارير", style = MaterialTheme.typography.titleLarge) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)) }) { pad ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = { TopAppBar(title = { Text("التقارير", style = MaterialTheme.typography.titleLarge) }, navigationIcon = { if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع") } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)) }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 ReportPeriod.entries.forEachIndexed { i, p ->

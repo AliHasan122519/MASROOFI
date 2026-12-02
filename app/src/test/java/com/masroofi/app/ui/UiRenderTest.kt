@@ -21,6 +21,7 @@ import com.masroofi.app.data.repo.NoopCipher
 import com.masroofi.app.data.repo.SettingKeys
 import com.masroofi.app.domain.model.*
 import com.masroofi.app.domain.parser.RawMessage
+import kotlinx.coroutines.flow.first
 import com.masroofi.app.ui.screens.*
 import com.masroofi.app.ui.theme.MasroofiTheme
 import kotlinx.coroutines.runBlocking
@@ -68,6 +69,7 @@ class UiRenderTest {
         c.ledger.addManual(rajhi, TxDirection.DEBIT, 9_000, now - 3_600_000L, "محطة وقود", "أرامكو", cats.firstOrNull { it.name.contains("وقود") }?.id, null)
         val r = c.ledger.addManual(rajhi, TxDirection.DEBIT, 5_000, now - 7_200_000L, "خطأ إدخال", null, null, null) as com.masroofi.app.data.repo.PostResult.Posted
         c.ledger.reverse(r.tx.id, "خطأ")
+        c.ledger.addManual(rajhi, TxDirection.DEBIT, 3_300, now - 1_800_000L, "ZXQ TRADING", "ZXQ TRADING", null, null)   // unknown merchant -> unfiled list
         c.ledger.createOwnTransfer(rajhi, savings, 200_000, now - 5_000_000L, "ادخار")
         // an unclear/needs-review bank message (unknown card tail) so the review queue is real data
         c.ingestor.ingest(RawMessage("com.google.android.apps.messaging", "AlRajhiBank", "شراء عبر نقاط البيع بمبلغ 75.00 SAR لدى جرير بطاقة مدى 7777 رصيد 9,000.00", now, "kk1"))
@@ -91,11 +93,29 @@ class UiRenderTest {
         FileOutputStream(File(dir, "$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun show(content: @androidx.compose.runtime.Composable (androidx.navigation.NavHostController) -> Unit) = rule.setContent {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { MasroofiTheme { val nav = rememberNavController(); content(nav) } }
+    private fun show(mode: String = "light", content: @androidx.compose.runtime.Composable (androidx.navigation.NavHostController) -> Unit) = rule.setContent {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { MasroofiTheme(mode) { val nav = rememberNavController(); content(nav) } }
     }
 
-    @Test fun home() { show { HomeScreen(vm, it) }; rule.mainClock.advanceTimeBy(1000); shot("home"); rule.onNodeWithText("إجمالي أموالي").assertExists() }
+    @Test fun home() {
+        show { HomeScreen(vm, it) }; rule.mainClock.advanceTimeBy(1000); shot("home")
+        rule.onNodeWithText("إجمالي المصروفات هذا الشهر").assertExists()
+        rule.onNodeWithText("المصروفات حسب التصنيف").assertExists()
+        rule.onNodeWithTag("cat-المطاعم").assertExists(); rule.onNodeWithTag("cat-البقالة").assertExists(); rule.onNodeWithTag("cat-الوقود").assertExists()
+        rule.onNodeWithTag("uncat-card").assertExists()           // the unrecognised Jarir purchase pointed at an unknown card -> review; the manual no-merchant one is unfiled
+        rule.onNodeWithTag("theme-toggle").assertExists()
+    }
+    @Test fun homeDark() { show("dark") { HomeScreen(vm, it) }; rule.mainClock.advanceTimeBy(1000); shot("home_dark"); rule.onNodeWithText("المصروفات حسب التصنيف").assertExists() }
+    @Test fun homeYear() { show { HomeScreen(vm, it) }; rule.onNodeWithText("السنة").performClick(); rule.mainClock.advanceTimeBy(1000); shot("home_year"); rule.onNodeWithText("إجمالي المصروفات هذه السنة").assertExists() }
+    @Test fun uncategorized() {
+        show { UncategorizedScreen(vm, it) }; shot("uncategorized")
+        rule.onNodeWithText("عمليات غير مصنّفة").assertExists()
+    }
+    @Test fun uncategorizedDark() { show("dark") { UncategorizedScreen(vm, it) }; shot("uncategorized_dark") }
+    @Test fun transactionsDark() { show("dark") { TransactionsScreen(vm, it) }; rule.mainClock.advanceTimeBy(500); shot("transactions_dark"); rule.onAllNodesWithText("غير مصنّفة")[0].assertExists() }
+    @Test fun addAccountDark() { show("dark") { AddAccountScreen(vm, it) }; shot("add_account_dark") }
+    @Test fun cardsDark() { show("dark") { CardsScreen(vm, it) }; shot("cards_dark") }
+    @Test fun meDark() { show("dark") { MeScreen(vm, it) }; shot("me_dark") }
     @Test fun cards() { show { CardsScreen(vm, it) }; shot("cards"); rule.onNodeWithText("بطاقتي".take(0) + "راتب الراجحي").assertExists() }
     @Test fun transactions() { show { TransactionsScreen(vm, it) }; rule.mainClock.advanceTimeBy(500); shot("transactions") }
     @Test fun reports() { show { ReportsScreen(vm, it) }; rule.mainClock.advanceTimeBy(1500); shot("reports") }
@@ -144,35 +164,39 @@ class AppRootFlowTest {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext(), c)
         rule.setContent { AppRoot(vm, locked = false, onUnlocked = {}, biometric = null, onSecureChanged = {}, requestNotificationPermission = {}) }
         settle()
-        rule.onNodeWithText("كل أموالك في مكان واحد").assertExists()
-        shot("flow_1_welcome")
-        repeat(2) { rule.onNodeWithText("التالي").performClick(); settle() }
-        rule.onNodeWithText("ابدأ الآن").performClick(); settle()
-        rule.onNodeWithText("إنشاء حسابك").assertExists()
-        // sign-up button is disabled until name + agreement
-        rule.onNodeWithText("متابعة").assertIsNotEnabled()
-        rule.onNodeWithText("الاسم").performTextInput("سارة")
-        rule.onNode(isToggleable()).performClick()
-        rule.onNodeWithText("متابعة").assertIsEnabled().performClick(); settle()
-        // first account screen (opening balance required)
-        rule.onNodeWithText("إضافة بطاقة / حساب").assertExists()
-        shot("flow_2_first_account")
-        rule.onNodeWithText("حفظ").performScrollTo().performClick(); settle()
-        rule.onNodeWithText("اسم يظهر لك (مثال: راتب الراجحي)").assertExists()    // validation kept us here
-        rule.onNodeWithText("اسم يظهر لك (مثال: راتب الراجحي)").performTextInput("راتبي")
-        rule.onNodeWithText("الرصيد الافتتاحي (رصيدك الآن)").performTextInput("2500.50")
-        rule.onNodeWithText("حفظ").performScrollTo().performClick(); settle()
-        // main app
-        rule.onNodeWithText("إجمالي أموالي").assertExists()
-        shot("flow_3_home_after_signup")
+        // no sign-up wall: straight to "add your card"
+        rule.onNodeWithText("أضف بطاقتك وانتهى الأمر").assertExists()
+        assertEquals("مستخدمي", runBlocking { c.db.users().getUser()!!.displayName })
+        shot("flow_1_add_card")
+        // digits are required (4 or 5) – nothing is saved without them
+        rule.onNodeWithTag("save").performScrollTo().performClick(); settle()
+        rule.onNodeWithText("اكتب آخر 4 أو 5 أرقام كما تظهر في رسالة البنك").assertExists()
+        assertTrue(runBlocking { c.db.accounts().active() }.isEmpty())
+        // 5 digits typed with Arabic-Indic digits, balance left blank
+        rule.onNodeWithTag("digits").performTextInput("١٢٣٤٥")
+        rule.onNodeWithTag("save").performScrollTo().performClick(); settle()
+        // home
+        rule.onNodeWithText("إجمالي المصروفات هذا الشهر").assertExists()
+        shot("flow_2_home")
         val acc = runBlocking { c.db.accounts().active() }
-        assertEquals(1, acc.size); assertEquals(250_050L, acc[0].openingBalance); assertEquals(250_050L, acc[0].currentBalance)
-        rule.onNodeWithText("البطاقات").performClick(); settle()
-        rule.onNodeWithText("الإجمالي المحسوب").assertExists()
-        shot("flow_4_cards")
-        rule.onNodeWithText("التقارير").performClick(); settle()
-        rule.onNodeWithText("تصدير التقرير").assertExists()
-        rule.onNodeWithText("حسابي").performClick(); settle()
-        rule.onNodeWithText("الأمان والخصوصية").assertExists()
+        assertEquals(1, acc.size); assertEquals("12345", acc[0].last4); assertEquals(0L, acc[0].openingBalance)
+        assertTrue(runBlocking { c.settings.getBool(SettingKeys.baselinePending(acc[0].id), false) })   // balance will come from the first notification
+        // the card is now recognised from a bank message that prints only 4 digits
+        val r = runBlocking { c.ingestor.ingest(RawMessage("com.google.android.apps.messaging", "AlRajhiBank", "شراء عبر نقاط البيع\nمبلغ: SAR 75.00\nبطاقة: ***2345\nلدى: STARBUCKS\nرقم المرجع: F1\nالرصيد: 925.00 SAR", System.currentTimeMillis(), "f1")) }
+        assertEquals(CaptureStatus.CONFIRMED, r.status)
+        settle()
+        rule.onNodeWithTag("cat-المقاهي").assertExists()
+        shot("flow_3_home_with_cafe")
+        assertEquals(92_500L, runBlocking { c.db.accounts().get(acc[0].id)!!.currentBalance })
+        // an unknown merchant lands in the "other" list
+        runBlocking { c.ingestor.ingest(RawMessage("com.google.android.apps.messaging", "AlRajhiBank", "شراء عبر نقاط البيع\nمبلغ: SAR 40.00\nبطاقة: ***12345\nلدى: ZXQ TRADING\nرقم المرجع: F2", System.currentTimeMillis(), "f2")) }
+        settle()
+        rule.onNodeWithTag("uncat-card").assertExists().performClick(); settle()
+        shot("flow_4_uncategorized")
+        val tx = runBlocking { c.db.transactions().observeUncategorized().first() }.single()
+        rule.onNodeWithTag("pick-${tx.id}-المنزل").performClick(); settle()
+        assertEquals("المنزل", runBlocking { c.db.categories().get(c.db.transactions().get(tx.id)!!.categoryId!!)!!.name })
+        rule.onNodeWithText("كل شيء مصنّف").assertExists()
+        shot("flow_5_all_filed")
     }
 }

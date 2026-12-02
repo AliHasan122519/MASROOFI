@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -40,8 +41,8 @@ fun CardsScreen(vm: AppViewModel, nav: NavController) {
             item {
                 SoftCard {
                     Text("الإجمالي المحسوب", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    MoneyText(accounts.filter { it.includeInTotal }.sumOf { it.currentBalance }, sizeSp = 26)
-                    Text("${accounts.size} حساب وبطاقة • الأرصدة محسوبة من العمليات المسجلة", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MoneyText(accounts.filter { it.includeInTotal && it.id !in LocalPendingBaselines.current }.sumOf { it.currentBalance }, sizeSp = 26)
+                    Text("${accounts.size} حساب وبطاقة • الأرصدة تتحدّث من إشعارات البنك", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             items(accounts, key = { it.id }) { a -> AccountCard(a, Modifier.fillMaxWidth()) { nav.navigate(Routes.account(a.id)) } }
@@ -55,62 +56,55 @@ fun AddAccountScreen(vm: AppViewModel, nav: NavController, firstRun: Boolean = f
     var bank by remember { mutableStateOf(Banks.list.first()) }
     var type by remember { mutableStateOf(AccountType.DEBIT_CARD) }
     var name by remember { mutableStateOf("") }
-    var last4 by remember { mutableStateOf("") }
+    var digits by remember { mutableStateOf("") }
     var balance by remember { mutableStateOf("") }
-    var limit by remember { mutableStateOf("") }
-    var color by remember { mutableStateOf(bank.colorArgb) }
-    var include by remember { mutableStateOf(true) }
-    var savings by remember { mutableStateOf(false) }
     var submitted by remember { mutableStateOf(false) }
 
     val isCash = type == AccountType.CASH
     val opening = parseAmountInput(balance)
-    val balErr = if (!submitted) null else when {
-        opening == null -> "أدخل الرصيد الحالي (يمكن أن يكون صفراً)"
-        opening < 0 && type != AccountType.CREDIT_CARD -> "الرصيد لا يكون سالباً لهذا النوع"
+    val digitsErr = when {
+        isCash -> null
+        digits.isEmpty() -> if (submitted) "اكتب آخر 4 أو 5 أرقام كما تظهر في رسالة البنك" else null
+        digits.length !in 4..5 -> if (submitted || digits.length > 5) "اكتب 4 أو 5 أرقام" else null
         else -> null
     }
-    val last4Err = if (last4.isNotEmpty() && last4.length != 4) "أربعة أرقام بالضبط" else null
-    val nameOk = name.isNotBlank()
+    val balErr = if (balance.isNotBlank() && opening == null) "مبلغ غير صحيح" else null
 
-    ScreenScaffold("إضافة بطاقة / حساب", onBack = if (firstRun) null else ({ nav.popBackStack() })) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    ScreenScaffold("إضافة بطاقة", onBack = if (firstRun) null else ({ nav.popBackStack() })) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (firstRun) SoftCard {
-                Text("خطوة أخيرة: أضف أول حساب أو بطاقة", style = MaterialTheme.typography.titleSmall)
-                Text("الرصيد الافتتاحي هو نقطة البداية؛ بعدها يتحدث الرصيد تلقائياً مع كل عملية مؤكدة. لا نطلب رقم البطاقة الكامل ولا أي كلمة مرور بنكية.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("أضف بطاقتك وانتهى الأمر", style = MaterialTheme.typography.titleMedium)
+                Text("يكفي اختيار البنك وكتابة آخر 4 أو 5 أرقام من البطاقة كما تظهر في رسائل البنك. بعدها يتعرّف التطبيق على كل إشعار ويسجّل مبلغه ويصنّفه تلقائياً.", style = MaterialTheme.typography.bodyMedium)
             }
-            DropdownField("البنك / الجهة", Banks.list, bank, { it.name }, { bank = it; color = it.colorArgb; if (it.code == "cash") type = AccountType.CASH })
-            DropdownField("نوع الحساب", AccountType.entries, type, { it.arabic }, { type = it; savings = it == AccountType.SAVINGS })
-            OutlinedTextField(name, { name = it.take(40) }, label = { Text("اسم يظهر لك (مثال: راتب الراجحي)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small, isError = submitted && !nameOk, supportingText = { if (submitted && !nameOk) Text("الاسم مطلوب") })
+            DropdownField("البنك", Banks.list, bank, { it.name }, { bank = it; if (it.code == "cash") type = AccountType.CASH else if (type == AccountType.CASH) type = AccountType.DEBIT_CARD })
             if (!isCash) OutlinedTextField(
-                last4, { last4 = it.filter { c -> c.isDigit() }.take(4) }, label = { Text("آخر 4 أرقام من البطاقة/الحساب (اختياري)") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small,
-                isError = last4Err != null, supportingText = { Text(last4Err ?: "تُستخدم لمطابقة إشعارات البنك فقط. لا تُدخل الرقم كاملاً.") }
+                digits, { digits = com.masroofi.app.core.ArabicText.normalizeDigits(it).filter { c -> c in '0'..'9' }.take(6) }, label = { Text("آخر 4 أو 5 أرقام من البطاقة") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("digits"), shape = MaterialTheme.shapes.small,
+                isError = digitsErr != null, supportingText = { Text(digitsErr ?: "هذه الأرقام فقط تكفي للتعرّف على بطاقتك. لا تُدخل الرقم كاملاً.") }
             )
-            AmountField(balance, { balance = it }, if (type == AccountType.CREDIT_CARD) "الرصيد الحالي للبطاقة (سالب = مبلغ مستحق عليك)" else "الرصيد الافتتاحي (رصيدك الآن)", allowNegative = type == AccountType.CREDIT_CARD, error = balErr)
-            if (type == AccountType.CREDIT_CARD) AmountField(limit, { limit = it }, "الحد الائتماني (اختياري)")
-            Text("اللون", style = MaterialTheme.typography.labelLarge)
-            ColorPicker(color) { color = it }
-            SwitchRow("احتسابه ضمن إجمالي أموالي", checked = include, onChange = { include = it })
-            SwitchRow("حساب ادخار", "تظهر أرصدته في «إجمالي المدخرات»", checked = savings, onChange = { savings = it })
-            Spacer(Modifier.height(4.dp))
+            DropdownField("نوع البطاقة", AccountType.entries, type, { it.arabic }, { type = it })
+            OutlinedTextField(name, { name = it.take(40) }, label = { Text("اسم للبطاقة (اختياري)") }, placeholder = { Text(bank.name + if (digits.length >= 4) " ••••$digits" else "") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small)
+            AmountField(balance, { balance = it }, "الرصيد الحالي (اختياري)", allowNegative = type == AccountType.CREDIT_CARD, error = balErr)
+            Text("إن تركت الرصيد فارغاً فسيأخذه التطبيق تلقائياً من أول إشعار يذكر الرصيد، ولن يُحتسب شيء بالتخمين.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(
                 onClick = {
                     submitted = true
-                    if (nameOk && opening != null && last4Err == null && balErr == null && !(opening < 0 && type != AccountType.CREDIT_CARD)) {
+                    val digitsOk = isCash || digits.length in 4..5
+                    if (digitsOk && balErr == null) {
+                        val unknown = opening == null
+                        val tail = digits.takeIf { !isCash && it.length in 4..5 }
                         vm.addAccount(
                             NewAccount(
-                                bankCode = bank.code, bankName = bank.name, name = name.trim(), type = type, last4 = last4.takeIf { it.length == 4 }, openingBalance = opening,
-                                colorArgb = color, includeInTotal = include, isSavings = savings || type == AccountType.SAVINGS,
-                                creditLimit = if (type == AccountType.CREDIT_CARD) parseAmountInput(limit) else null,
-                                cardLast4s = listOfNotNull(last4.takeIf { it.length == 4 })
-                            )
+                                bankCode = bank.code, bankName = bank.name, name = name.trim().ifBlank { bank.name + (tail?.let { " ••••$it" } ?: "") }, type = type, last4 = tail,
+                                openingBalance = opening ?: 0L, colorArgb = bank.colorArgb, includeInTotal = true, isSavings = type == AccountType.SAVINGS,
+                                cardLast4s = listOfNotNull(tail)
+                            ), balanceUnknown = unknown
                         ) { if (firstRun) onDone() else nav.popBackStack() }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(54.dp), shape = MaterialTheme.shapes.medium
-            ) { Icon(Icons.Rounded.Check, null); Spacer(Modifier.width(8.dp)); Text("حفظ") }
-            onSkip?.let { TextButton(it, Modifier.fillMaxWidth()) { Text("تخطي الآن وإضافة حساب لاحقاً") } }
+                modifier = Modifier.fillMaxWidth().height(56.dp).testTag("save"), shape = MaterialTheme.shapes.medium
+            ) { Icon(Icons.Rounded.Check, null); Spacer(Modifier.width(8.dp)); Text("حفظ البطاقة", style = MaterialTheme.typography.titleSmall) }
+            onSkip?.let { TextButton(it, Modifier.fillMaxWidth()) { Text("لاحقاً") } }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -140,7 +134,7 @@ fun AccountDetailsScreen(vm: AppViewModel, nav: NavController, id: Long) {
                     LabeledRow("إجمالي الخصومات") { MoneyText(a.totalDebits, sizeSp = 14, color = Palette.Expense) }
                     LabeledText("آخر تحديث", a.lastUpdatedAt.dateTimeText())
                     a.creditLimit?.let { lim -> LabeledRow("الحد الائتماني") { MoneyText(lim, sizeSp = 14) } }
-                    LabeledText("أرقام البطاقات المعروفة", if (cards.isEmpty()) "لا يوجد" else cards.joinToString("، ") { "•••• ${it.last4}" })
+                    LabeledText("أرقام البطاقات المعروفة", (listOfNotNull(a.last4) + cards.map { it.last4 }).distinct().let { l -> if (l.isEmpty()) "لا يوجد" else l.joinToString("، ") { "•••• $it" } })
                 }
             }
             item {
@@ -174,9 +168,9 @@ fun AccountDetailsScreen(vm: AppViewModel, nav: NavController, id: Long) {
     if (confirmArchive && a != null) ConfirmDialog("أرشفة الحساب", "سيُخفى «${a.name}» من القوائم والإجمالي مع بقاء عملياته محفوظة. هل تريد المتابعة؟", "أرشفة", { vm.archiveAccount(a.id); nav.popBackStack() }, { confirmArchive = false }, danger = true)
     if (addTail && a != null) {
         var tail by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { addTail = false }, title = { Text("إضافة آخر 4 أرقام") },
-            text = { OutlinedTextField(tail, { tail = it.filter(Char::isDigit).take(4) }, label = { Text("آخر 4 أرقام") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)) },
-            confirmButton = { TextButton(onClick = { if (tail.length == 4) { vm.addCardTail(a.id, tail); addTail = false } }, enabled = tail.length == 4) { Text("حفظ") } },
+        AlertDialog(onDismissRequest = { addTail = false }, title = { Text("إضافة بطاقة أخرى لنفس الحساب") },
+            text = { OutlinedTextField(tail, { tail = com.masroofi.app.core.ArabicText.normalizeDigits(it).filter { c -> c in '0'..'9' }.take(6) }, label = { Text("آخر 4 أو 5 أرقام") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)) },
+            confirmButton = { TextButton(onClick = { if (tail.length in 4..5) { vm.addCardTail(a.id, tail); addTail = false } }, enabled = tail.length in 4..5) { Text("حفظ") } },
             dismissButton = { TextButton(onClick = { addTail = false }) { Text("إلغاء") } })
     }
 }

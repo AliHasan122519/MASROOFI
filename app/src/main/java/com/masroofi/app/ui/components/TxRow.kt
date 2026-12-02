@@ -46,6 +46,7 @@ fun TxRow(tx: TransactionEntity, account: AccountEntity?, category: CategoryEnti
                     transfer -> Pill("تحويل داخلي", MaterialTheme.colorScheme.primary)
                     tx.treatment == Treatment.REFUND -> Pill("استرداد", Palette.Emerald700)
                     tx.kind == TxKind.BALANCE_ADJUSTMENT -> Pill("تسوية", Palette.Gold)
+                    tx.treatment == Treatment.EXPENSE && tx.categoryId == null -> Pill("غير مصنّفة", Palette.Warn)
                 }
             }
         }

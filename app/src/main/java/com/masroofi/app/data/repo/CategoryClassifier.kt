@@ -4,68 +4,143 @@ import com.masroofi.app.core.ArabicText
 import com.masroofi.app.data.db.AppDatabase
 import com.masroofi.app.data.db.CategoryEntity
 import com.masroofi.app.data.db.MerchantRuleEntity
+import com.masroofi.app.domain.model.TxDirection
 import com.masroofi.app.domain.model.TxKind
 
 object DefaultCategories {
     data class Def(val name: String, val color: Long, val icon: String, val keywords: List<String>)
 
     val list = listOf(
-        Def("المطاعم", 0xFFE76F51, "restaurant", listOf("مطعم", "restaurant", "kfc", "mcdonald", "ماكدونالدز", "burger", "برجر", "البيك", "albaik", "هرفي", "herfy", "كودو", "kudu", "pizza", "بيتزا", "domino", "شاورما", "shawarma", "مندي", "mandi", "kitchen", "مطبخ", "hardee", "popeyes", "subway", "نانديز", "nandos", "maestro")),
-        Def("القهوة والمشروبات", 0xFF8D6E63, "coffee", listOf("starbucks", "ستاربكس", "dunkin", "دانكن", "cafe", "كافيه", "كافي", "coffee", "قهوه", "tim hortons", "barn", "بارنز", "half million", "دكتور كيف", "dr cafe", "كوفي", "عصير", "juice", "tea", "شاي", "costa")),
-        Def("التسوق", 0xFF7E57C2, "shopping", listOf("amazon", "امازون", "noon", "نون", "jarir", "جرير", "extra", "اكسترا", "shein", "شي ان", "mall", "مول", "centrepoint", "سنتربوينت", "electronics", "الكترونيات", "ebay", "aliexpress")),
-        Def("البقالة", 0xFF43A047, "grocery", listOf("panda", "بنده", "tamimi", "التميمي", "danube", "الدانوب", "carrefour", "كارفور", "lulu", "لولو", "othaim", "العثيم", "بقاله", "grocery", "supermarket", "سوبرماركت", "nesto", "نستو", "farm", "المزرعه", "bin dawood", "بن داود", "سلة", "mrsool")),
-        Def("الوقود", 0xFFF9A825, "fuel", listOf("aramco", "ارامكو", "sasco", "ساسكو", "petrol", "بنزين", "adnoc", "naft", "نفط", "محطه وقود", "الدريس", "aldrees", "fuel", "وقود", "station", "محطة")),
-        Def("المواصلات", 0xFF1E88E5, "transport", listOf("uber", "اوبر", "careem", "كريم", "jeeny", "bolt", "taxi", "تاكسي", "saptco", "سابتكو", "قطار", "train", "metro", "مترو", "parking", "مواقف", "salik")),
-        Def("الفواتير", 0xFF00897B, "bill", listOf("stc", "mobily", "موبايلي", "zain", "زين", "الكهرباء", "electricity", "saudi electricity", "المياه", "national water", "nwc", "sadad", "سداد", "فاتوره", "bill", "اتصالات", "internet", "انترنت", "fiber", "فايبر")),
-        Def("الصحة", 0xFFE53935, "health", listOf("صيدليه", "pharmacy", "nahdi", "النهدي", "dawaa", "الدواء", "مستشفى", "hospital", "clinic", "عياده", "مختبر", "lab", "dental", "اسنان", "medical", "طبي", "سليمان الحبيب", "habib")),
-        Def("التعليم", 0xFF3949AB, "school", listOf("مدرسه", "school", "university", "جامعه", "udemy", "coursera", "academy", "اكاديميه", "tuition", "كلية", "college", "kindergarten", "حضانه")),
-        Def("الترفيه", 0xFFEC407A, "entertainment", listOf("cinema", "سينما", "vox", "muvi", "playstation", "steam", "xbox", "boulevard", "بوليفارد", "الملاهي", "game", "العاب", "amc", "ticket", "تذكره", "موسم")),
-        Def("السفر", 0xFF00ACC1, "flight", listOf("airline", "saudia", "السعوديه", "flynas", "طيران", "flyadeal", "booking", "hotel", "فندق", "airbnb", "agoda", "expedia", "visa fee", "تاشيره", "airport", "مطار", "rentacar", "تاجير سيارات")),
-        Def("الاشتراكات", 0xFF6D4C41, "subscriptions", listOf("netflix", "spotify", "shahid", "شاهد", "itunes", "apple.com/bill", "youtube", "subscription", "اشتراك", "icloud", "google one", "anghami", "انغامي", "disney", "prime video", "openai", "chatgpt")),
-        Def("الملابس", 0xFFAB47BC, "clothes", listOf("zara", "h&m", "nike", "adidas", "max", "ماكس", "نمشي", "namshi", "ملابس", "clothing", "fashion", "ازياء", "shoes", "احذيه", "mango", "american eagle", "lc waikiki")),
-        Def("المنزل", 0xFF7CB342, "home", listOf("ikea", "ايكيا", "home centre", "هوم سنتر", "اثاث", "furniture", "مفروشات", "acehardware", "ace", "حديد", "تنظيف", "cleaning", "صيانه", "maintenance", "اجهزه منزليه")),
+        Def("المطاعم", 0xFFE76F51, "restaurant", listOf(
+            "مطعم", "restaurant", "kfc", "mcdonald", "ماكدونالدز", "ماكدونالد", "burger", "برجر", "البيك", "albaik", "al baik", "هرفي", "herfy",
+            "كودو", "kudu", "pizza", "بيتزا", "domino", "دومينوز", "شاورما", "shawarma", "مندي", "mandi", "hardee", "popeyes", "subway",
+            "صب واي", "نانديز", "nando", "papa john", "بابا جونز", "little caesars", "ليتل سيزرز", "الطازج", "شواية", "مشويات", "taco", "تاكو", "hungerstation", "هنقرستيشن", "jahez", "جاهز", "keeta", "كيتا", "toyou", "تويو", "wingstop", "five guys", "shake shack", "pf chang", "cheesecake factory", "applebee"
+        )),
+        Def("المقاهي", 0xFF8D6E63, "coffee", listOf(
+            "starbucks", "ستاربكس", "dunkin", "دانكن", "cafe", "كافيه", "كافي ", "coffee", "قهوه", "tim hortons", "تيم هورتنز", "barn", "بارنز",
+            "half million", "هاف مليون", "دكتور كيف", "dr cafe", "كوفي", "عصير", "juice", "costa", "كوستا", "krispy", "كريسبي", "baskin", "باسكن",
+            "مخبز", "bakery", "حلويات", "sweets", "ايسكريم", "ice cream", "ديزرت", "dessert", "% arabica", "arabica", "اراكيا", "blue bottle", "caribou", "كاريبو", "gloria jeans", "جلوريا"
+        )),
+        Def("البقالة", 0xFF43A047, "grocery", listOf(
+            "panda", "بنده", "tamimi", "التميمي", "danube", "الدانوب", "carrefour", "كارفور", "lulu", "لولو", "othaim", "العثيم", "بقاله", "grocery",
+            "supermarket", "سوبرماركت", "هايبر", "hyper", "nesto", "نستو", "بن داود", "bin dawood", "المزرعه", "al mazraa", "كنوز", "ثمرات", "بقالة", "ميني ماركت", "minimarket", "دلة", "mrsool", "مرسول", "نعناع", "ninja", "نينجا"
+        )),
+        Def("التسوق", 0xFF7E57C2, "shopping", listOf(
+            "amazon", "امازون", "noon", "نون", "jarir", "جرير", "shein", "شي ان", "centrepoint", "سنتربوينت", "electronics", "الكترونيات", "ebay", "aliexpress",
+            "extra stores", "اكسترا", "ikea", "temu", "تيمو", "sephora", "سيفورا", "nice one", "نايس ون", "goldenscent", "جولدن سنت", "باث اند بودي", "bath & body"
+        )),
+        Def("الوقود", 0xFFF9A825, "fuel", listOf(
+            "aramco", "ارامكو", "sasco", "ساسكو", "petrol", "بنزين", "adnoc", "naft", "نفط", "محطه وقود", "الدريس", "aldrees", "fuel", "وقود", "woqod", "وقود", "petromin", "بترومين", "الحبيب للوقود"
+        )),
+        Def("المواصلات", 0xFF1E88E5, "transport", listOf(
+            "uber", "اوبر", "careem", "كريم", "jeeny", "جيني", "bolt", "taxi", "تاكسي", "saptco", "سابتكو", "قطار", "train", "metro", "مترو", "parking", "مواقف", "salik", "سالك", "عبدالله هاشم", "مواصلات", "دراجه", "scooter", "سكوتر", "قطار الحرمين", "haramain"
+        )),
+        Def("الفواتير", 0xFF00897B, "bill", listOf(
+            "stc", "mobily", "موبايلي", "zain", "زين", "الكهرباء", "electricity", "saudi electricity", "المياه", "national water", "nwc", "sadad", "سداد", "فاتوره", "فاتورة",
+            "اتصالات", "internet", "انترنت", "fiber", "فايبر", "virgin mobile", "فيرجن", "lebara", "ليبارا", "jawwy", "جوي", "visa recharge", "recharge", "تامين", "insurance", "التامين", "tawuniya", "التعاونيه", "bupa", "بوبا", "medgulf", "ميدغلف", "gosi", "التامينات", "ابشر", "absher", "وزاره الداخليه", "المرور", "مخالفه", "traffic"
+        )),
+        Def("الصحة", 0xFFE53935, "health", listOf(
+            "صيدليه", "pharmacy", "nahdi", "النهدي", "dawaa", "الدواء", "مستشفى", "hospital", "clinic", "عياده", "مختبر", "dental", "اسنان", "medical", "طبي",
+            "سليمان الحبيب", "habib", "مجمع طبي", "المواساه", "mouwasat", "دله", "dallah", "الحمادي", "hammadi", "al hammadi", "kingdom hospital", "ورعاية", "رعايه", "optical", "نظارات", "بصريات", "gym", "جيم", "fitness", "لياقه", "leejam", "فتنس تايم", "fitness time", "نيو لوك"
+        )),
+        Def("العناية الشخصية", 0xFFD81B60, "care", listOf("صالون", "salon", "حلاق", "barber", "spa", "سبا", "عطور", "perfume", "oud", "عود", "دخون", "arabian oud", "العربيه للعود", "ajmal", "اجمل", "rasasi", "رصاصي", "swiss arabian", "مغسله", "laundry", "نادي صحي")),
+        Def("التعليم", 0xFF3949AB, "school", listOf(
+            "مدرسه", "school", "university", "جامعه", "udemy", "coursera", "academy", "اكاديميه", "tuition", "كليه", "college", "kindergarten", "حضانه",
+            "مكتبه", "library", "قرطاسيه", "stationery", "ادوات مكتبيه", "duolingo", "madrasti", "مدرستي", "معهد", "institute"
+        )),
+        Def("الترفيه", 0xFFEC407A, "entertainment", listOf(
+            "cinema", "سينما", "vox", "muvi", "موفي", "playstation", "steam", "xbox", "boulevard", "بوليفارد", "الملاهي", "العاب", "amc", "تذكره", "موسم", "ticketmaster",
+            "webook", "ويبوك", "الترفيه", "gea", "الهيئه العامه للترفيه", "trampoline", "فنتازيا", "fun city", "مدينه الملاهي", "اوتوبيا", "nintendo", "epic games", "roblox", "pubg", "ملعب", "padel", "بادل", "bowling", "بولينج", "كارتنج", "مسبح", "منتجع", "resort", "شاليه", "chalet", "استراحه"
+        )),
+        Def("السفر", 0xFF00ACC1, "flight", listOf(
+            "airline", "saudia", "السعوديه", "flynas", "طيران", "flyadeal", "فلاي اديل", "booking", "hotel", "فندق", "airbnb", "agoda", "expedia", "tashira", "تاشيره",
+            "airport", "مطار", "rentacar", "rent a car", "تاجير سيارات", "yelo", "يلو", "budget car", "شركه الطيران", "almosafer", "المسافر", "wego", "ويجو", "tajawal", "تجوال", "emirates", "الاماراتيه", "qatar airways", "القطريه", "etihad", "الاتحاد", "turkish airlines", "التركيه", "hertz", "avis"
+        )),
+        Def("الاشتراكات", 0xFF6D4C41, "subscriptions", listOf(
+            "netflix", "نتفلكس", "spotify", "سبوتيفاي", "shahid", "شاهد", "itunes", "apple.com/bill", "apple com bill", "youtube", "يوتيوب", "subscription", "اشتراك", "icloud", "google one",
+            "anghami", "انغامي", "disney", "prime video", "openai", "chatgpt", "anthropic", "claude", "microsoft", "office 365", "adobe", "canva", "notion", "dropbox", "github", "linkedin", "zoom", "osn", "اوسن", "starzplay", "ستارز", "tod", "تود", "jawwy tv", "storytel", "audible", "snapchat", "سناب", "google play", "app store"
+        )),
+        Def("الملابس", 0xFFAB47BC, "clothes", listOf(
+            "zara", "h&m", "nike", "adidas", "نمشي", "namshi", "ملابس", "clothing", "fashion", "ازياء", "shoes", "احذيه", "mango", "american eagle", "lc waikiki", "max fashion", "ماكس فاشن",
+            "pull&bear", "pull and bear", "bershka", "stradivarius", "massimo dutti", "puma", "بوما", "skechers", "سكيتشرز", "sun and sand", "صن اند ساند", "ssense", "farfetch", "فارفتش", "ستايل", "عبايه", "abaya", "ثوب", "اقمشه", "خياط", "tailor", "مشغل"
+        )),
+        Def("المنزل", 0xFF7CB342, "home", listOf(
+            "ikea", "ايكيا", "home centre", "هوم سنتر", "اثاث", "furniture", "مفروشات", "ace hardware", "تنظيف", "cleaning", "صيانه", "maintenance", "اجهزه منزليه",
+            "home box", "هوم بوكس", "pan home", "بان هوم", "danube home", "الدانوب هوم", "ديكور", "decor", "مكيف", "سباكه", "كهربائي", "ورشه", "garden", "حديقه", "مشتل", "نباتات", "تكييف", "ايجار"
+        )),
+        Def("رسوم بنكية", 0xFF8E7C5A, "fee", emptyList()),
+        Def("سحب نقدي", 0xFF5D6D7E, "cash", emptyList()),
         Def("أخرى", 0xFF78909C, "category", emptyList())
     )
     const val OTHER = "أخرى"
     const val BILLS = "الفواتير"
+    const val FEES = "رسوم بنكية"
+    const val CASH = "سحب نقدي"
 }
 
+/**
+ * Categorisation rules, strictly in this order:
+ *  1. the user's own choice for this merchant (learned),
+ *  2. a built-in Saudi merchant dictionary (restaurants, cafés, groceries, fuel, …),
+ *  3. what the bank said the operation was (bill payment, fee, cash withdrawal),
+ *  4. otherwise **null** — the operation goes to the "غير مصنّفة" list instead of being silently dumped in "other".
+ */
 class CategoryClassifier(private val db: AppDatabase) {
     private val dao get() = db.categories()
 
+    private val normalizedKeywords: List<Pair<String, List<String>>> by lazy {
+        DefaultCategories.list.map { d -> d.name to d.keywords.map { ArabicText.normalizeMerchant(it) }.filter { it.isNotEmpty() }.distinct() }
+    }
+
+    /** Inserts every default category that is missing (safe to call on every start). */
     suspend fun seedDefaults() {
-        if (dao.count() > 0) return
+        val have = dao.all().map { it.name }.toSet()
         DefaultCategories.list.forEachIndexed { i, d ->
-            dao.insert(CategoryEntity(name = d.name, colorArgb = d.color, iconKey = d.icon, isDefault = true, sortOrder = i))
+            if (d.name !in have) dao.insert(CategoryEntity(name = d.name, colorArgb = d.color, iconKey = d.icon, isDefault = true, sortOrder = i))
         }
     }
 
     suspend fun otherId(): Long? = dao.all().firstOrNull { it.name == DefaultCategories.OTHER }?.id
 
-    /** User rule for this merchant -> default keyword map -> bill/other fallback. Returns null for non-expense kinds. */
+    /** Pure dictionary lookup (no database): the default category name for a merchant, or null. */
+    fun dictionaryCategory(merchant: String?): String? {
+        val key = ArabicText.normalizeMerchant(merchant)
+        if (key.isEmpty()) return null
+        val padded = " $key "
+        for ((name, kws) in normalizedKeywords) {
+            if (kws.any { k -> padded.contains(" $k ") || (k.length >= 4 && key.contains(k)) }) return name
+        }
+        return null
+    }
+
     suspend fun classify(merchant: String?, kind: TxKind): Long? {
-        if (kind.direction != com.masroofi.app.domain.model.TxDirection.DEBIT && kind != TxKind.REFUND && kind != TxKind.PURCHASE_CANCEL) return null
+        val isExpenseLike = kind.direction == TxDirection.DEBIT || kind == TxKind.REFUND || kind == TxKind.PURCHASE_CANCEL
+        if (!isExpenseLike) return null
         val cats = dao.all().filter { !it.deleted }
+        fun id(name: String) = cats.firstOrNull { it.name == name }?.id
         val key = ArabicText.normalizeMerchant(merchant)
         if (key.isNotEmpty()) {
             dao.rule(key)?.let { r -> if (cats.any { it.id == r.categoryId }) return r.categoryId }
-            val padded = " $key "
-            for (d in DefaultCategories.list) {
-                if (d.keywords.any { kw -> val k = ArabicText.normalizeMerchant(kw); k.isNotEmpty() && (padded.contains(" $k ") || (k.length >= 4 && key.contains(k))) }) {
-                    cats.firstOrNull { it.name == d.name }?.let { return it.id }
-                }
-            }
+            dictionaryCategory(merchant)?.let { name -> id(name)?.let { return it } }
         }
-        if (kind == TxKind.BILL_PAYMENT) cats.firstOrNull { it.name == DefaultCategories.BILLS }?.let { return it.id }
-        if (kind == TxKind.CASH_WITHDRAWAL || kind == TxKind.OUTGOING_TRANSFER || kind == TxKind.FEE) return cats.firstOrNull { it.name == DefaultCategories.OTHER }?.id
-        return cats.firstOrNull { it.name == DefaultCategories.OTHER }?.id
+        return when (kind) {
+            TxKind.BILL_PAYMENT -> id(DefaultCategories.BILLS)
+            TxKind.FEE -> id(DefaultCategories.FEES)
+            TxKind.CASH_WITHDRAWAL -> id(DefaultCategories.CASH)
+            else -> null
+        }
     }
 
-    /** Remember the user's choice for next time (auto-categorization stays editable). */
-    suspend fun learn(merchant: String?, categoryId: Long) {
+    /** Remember the user's choice for next time and apply it to every still-uncategorised purchase from the same merchant. */
+    suspend fun learn(merchant: String?, categoryId: Long): Int {
         val key = ArabicText.normalizeMerchant(merchant)
-        if (key.isEmpty()) return
+        if (key.isEmpty()) return 0
         val old = dao.rule(key)
         dao.upsertRule(MerchantRuleEntity(id = old?.id ?: 0, merchantKey = key, categoryId = categoryId, hits = (old?.hits ?: 0) + 1))
+        var n = 0
+        for (t in db.transactions().uncategorizedExpenses()) {
+            if (ArabicText.normalizeMerchant(t.merchant) == key) { db.transactions().setCategory(t.id, categoryId); n++ }
+        }
+        return n
     }
 }

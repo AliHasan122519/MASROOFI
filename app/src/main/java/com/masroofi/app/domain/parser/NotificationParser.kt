@@ -198,7 +198,7 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
         var t = norm
         val patterns = listOf(
             "\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}", "\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4}", "\\d{1,2}:\\d{2}(?::\\d{2})?",
-            "(?:\\*+|x{2,}|•+|\\.{3})\\s*\\d{3,4}", "(?:بطاقه|بطاقتك|card|ending|acct|account|حساب|رقم\\s*(?:البطاقه|الحساب))\\s*(?:رقم|no\\.?|#|:|ب|in|with|ending)?\\s*[*x•.]*\\s*\\d{3,}",
+            "(?:\\*+|x{2,}|•+|\\.{3})\\s*\\d{3,6}", "(?:بطاقه|بطاقتك|card|ending|acct|account|حساب|رقم\\s*(?:البطاقه|الحساب))\\s*(?:رقم|no\\.?|#|:|ب|in|with|ending)?\\s*[*x•.]*\\s*\\d{3,}",
             "(?:ref(?:erence)?|rrn|auth(?:orization)?|مرجع|المرجع|رقم\\s*(?:المرجع|العمليه|الحواله|العمليه))\\s*(?:no\\.?|number|#|:|رقم)?\\s*[:#]?\\s*[a-z0-9-]{4,}",
             "\\+?\\d{9,}"
         )
@@ -277,9 +277,9 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
     }
 
     // ---------------------------------------------------------------- card / account
-    private val tailRe = Regex("(?:\\*+|x{2,}|•+|\\.{3}|…)\\s*(\\d{4})(?!\\d)", RegexOption.IGNORE_CASE)
-    private val cardLabelRe = Regex(ArabicText.normalizeForMatch("(?:بطاقه|بطاقتك|بطاقه\\s*رقم|card|ending(?:\\s*(?:in|with))?|مدى|mada|visa|mastercard|ماستر|فيزا)\\s*(?:رقم|no\\.?|#|:|ب|\\s)*[*x•.…\\s:-]*(\\d{4})(?!\\d)"), RegexOption.IGNORE_CASE)
-    private val acctLabelRe = Regex(ArabicText.normalizeForMatch("(?:حساب(?:ك|كم)?|acct|account|a/c|iban)\\s*(?:رقم|no\\.?|#|:|ب|\\s)*[*x•.…\\s:-]*(\\d{4})(?!\\d)"), RegexOption.IGNORE_CASE)
+    private val tailRe = Regex("(?:\\*+|x{2,}|•+|\\.{3}|…)\\s*(\\d{4,6})(?!\\d|[.,٫]\\d)", RegexOption.IGNORE_CASE)
+    private val cardLabelRe = Regex(ArabicText.normalizeForMatch("(?:بطاقه|بطاقتك|بطاقه\\s*رقم|card|ending(?:\\s*(?:in|with))?|مدى|mada|visa|mastercard|ماستر|فيزا)\\s*(?:رقم|no\\.?|#|:|ب|\\s)*[*x•.…\\s:-]*(\\d{4,6})(?!\\d|[.,٫]\\d)"), RegexOption.IGNORE_CASE)
+    private val acctLabelRe = Regex(ArabicText.normalizeForMatch("(?:حساب(?:ك|كم)?|acct|account|a/c|iban)\\s*(?:رقم|no\\.?|#|:|ب|\\s)*[*x•.…\\s:-]*(\\d{4,6})(?!\\d|[.,٫]\\d)"), RegexOption.IGNORE_CASE)
 
     private fun extractCardAndAccount(original: String, norm: String, ov: FieldPatternsDef): Pair<String?, String?> {
         var card: String? = null

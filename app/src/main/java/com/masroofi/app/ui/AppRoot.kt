@@ -19,6 +19,7 @@ import com.masroofi.app.data.repo.SettingKeys
 import com.masroofi.app.data.repo.bool
 import com.masroofi.app.domain.model.Treatment
 import com.masroofi.app.ui.components.LocalHideBalances
+import com.masroofi.app.ui.components.LocalPendingBaselines
 import com.masroofi.app.ui.nav.Routes
 import com.masroofi.app.ui.screens.*
 import com.masroofi.app.ui.theme.MasroofiTheme
@@ -29,8 +30,7 @@ private val tabs = listOf(
     Tab(Routes.HOME, "الرئيسية", Icons.Outlined.Home, Icons.Rounded.Home),
     Tab(Routes.TRANSACTIONS, "العمليات", Icons.Outlined.ReceiptLong, Icons.Rounded.ReceiptLong),
     Tab(Routes.CARDS, "البطاقات", Icons.Outlined.CreditCard, Icons.Rounded.CreditCard),
-    Tab(Routes.REPORTS, "التقارير", Icons.Outlined.BarChart, Icons.Rounded.BarChart),
-    Tab(Routes.ME, "حسابي", Icons.Outlined.Person, Icons.Rounded.Person)
+    Tab(Routes.ME, "المزيد", Icons.Outlined.Menu, Icons.Rounded.Menu)
 )
 
 /**
@@ -43,12 +43,13 @@ fun AppRoot(vm: AppViewModel, locked: Boolean, onUnlocked: () -> Unit, biometric
     val b = boot
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MasroofiTheme(b?.settings?.get(SettingKeys.THEME) ?: "system") {
-            CompositionLocalProvider(LocalHideBalances provides (b?.settings?.bool(SettingKeys.HIDE_BALANCES, false) ?: false)) {
-                var welcomeDone by rememberSaveable { mutableStateOf(false) }
+            val pending = remember(b?.settings) { b?.settings?.filter { it.key.startsWith("baseline_pending_") && it.value == "1" }?.keys?.mapNotNull { it.removePrefix("baseline_pending_").toLongOrNull() }?.toSet().orEmpty() }
+            CompositionLocalProvider(LocalHideBalances provides (b?.settings?.bool(SettingKeys.HIDE_BALANCES, false) ?: false), LocalPendingBaselines provides pending) {
                 var skippedFirst by rememberSaveable { mutableStateOf(false) }
                 when {
                     b == null -> SplashScreen()
-                    b.user == null -> if (!welcomeDone) WelcomeScreen { welcomeDone = true } else SignUpScreen(cloudAvailable = com.masroofi.app.BuildConfig.SUPABASE_URL.isNotBlank()) { n, e -> vm.createProfile(n, e) {} }
+                    // No sign-up wall: a local profile is created silently; the first thing the user does is add a card.
+                    b.user == null -> { LaunchedEffect(Unit) { vm.createProfile("مستخدمي", null) {} }; SplashScreen() }
                     locked -> LockScreen(vm.c.pin, b.user.displayName, biometric, onUnlocked)
                     b.accounts.isEmpty() && b.settings[SettingKeys.ONBOARDING_DONE] != "1" && !skippedFirst ->
                         FirstAccount(vm, onFinished = { vm.put(SettingKeys.ONBOARDING_DONE, "1") }, onSkip = { skippedFirst = true; vm.put(SettingKeys.ONBOARDING_DONE, "1") })
@@ -95,8 +96,15 @@ private fun MainNav(vm: AppViewModel, onSecureChanged: () -> Unit) {
             composable(Routes.HOME) { HomeScreen(vm, nav) }
             composable(Routes.TRANSACTIONS) { TransactionsScreen(vm, nav) }
             composable(Routes.CARDS) { CardsScreen(vm, nav) }
-            composable(Routes.REPORTS) { ReportsScreen(vm, nav) }
+            composable(Routes.REPORTS) { ReportsScreen(vm, nav, onBack = { nav.popBackStack() }) }
             composable(Routes.ME) { MeScreen(vm, nav) }
+            composable(Routes.UNCATEGORIZED) { UncategorizedScreen(vm, nav) }
+            composable(Routes.CATEGORY, listOf(navArgument("id") { type = NavType.LongType }, navArgument("from") { type = NavType.LongType }, navArgument("to") { type = NavType.LongType })) {
+                val id = it.arguments!!.getLong("id")
+                val cats by vm.categories.collectAsState()
+                TransactionsScreen(vm, nav, cats.firstOrNull { c -> c.id == id }?.name ?: "التصنيف",
+                    TxFilter(categoryId = id, from = it.arguments!!.getLong("from"), to = it.arguments!!.getLong("to"), treatment = Treatment.EXPENSE, countedOnly = true)) { nav.popBackStack() }
+            }
 
             composable(Routes.ADD_ACCOUNT) { AddAccountScreen(vm, nav) }
             composable(Routes.ACCOUNT, listOf(navArgument("id") { type = NavType.LongType })) { AccountDetailsScreen(vm, nav, it.arguments!!.getLong("id")) }

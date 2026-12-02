@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.Flow
 
 data class CategoryTotal(val categoryId: Long?, val total: Long, val count: Int)
 data class MerchantTotal(val merchant: String?, val total: Long, val count: Int)
+data class UncategorizedRow(val id: Long, val merchant: String?)
 data class TxLite(val occurredAt: Long, val amount: Long, val treatment: Treatment, val direction: TxDirection, val categoryId: Long?, val accountId: Long, val merchant: String?)
 
 @Dao
@@ -76,6 +77,12 @@ interface TransactionDao {
     @RawQuery(observedEntities = [TransactionEntity::class]) fun observeFiltered(q: SupportSQLiteQuery): Flow<List<TransactionEntity>>
 
     @Query("UPDATE transactions SET categoryId=:categoryId WHERE id=:id") suspend fun setCategory(id: Long, categoryId: Long?)
+    @Query("SELECT id, merchant FROM transactions WHERE $COUNTED AND treatment='EXPENSE' AND categoryId IS NULL AND merchant IS NOT NULL")
+    suspend fun uncategorizedExpenses(): List<UncategorizedRow>
+    @Query("SELECT * FROM transactions WHERE $COUNTED AND treatment='EXPENSE' AND categoryId IS NULL ORDER BY occurredAt DESC, id DESC")
+    fun observeUncategorized(): Flow<List<TransactionEntity>>
+    @Query("SELECT COUNT(*) FROM transactions WHERE $COUNTED AND treatment='EXPENSE' AND categoryId IS NULL")
+    fun observeUncategorizedCount(): Flow<Int>
     @Query("UPDATE transactions SET note=:note WHERE id=:id") suspend fun setNote(id: Long, note: String?)
     @Query("UPDATE transactions SET reversedById=:revId WHERE id=:id") suspend fun markReversed(id: Long, revId: Long)
     @Query("UPDATE transactions SET treatment=:t, transferLinkId=:link WHERE id=:id") suspend fun setTreatment(id: Long, t: Treatment, link: Long?)

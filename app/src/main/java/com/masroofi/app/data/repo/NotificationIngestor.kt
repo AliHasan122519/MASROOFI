@@ -85,7 +85,8 @@ class NotificationIngestor(
     private suspend fun accountViews(): List<AccountView> {
         val cards = db.accounts().allCards().groupBy { it.accountId }
         return db.accounts().active().map { a ->
-            AccountView(a.id, a.bankCode, a.last4, cards[a.id].orEmpty().map { it.last4 }, a.type, a.currentBalance, a.currency)
+            AccountView(a.id, a.bankCode, a.last4, cards[a.id].orEmpty().map { it.last4 }, a.type, a.currentBalance, a.currency,
+                baselineKnown = !settings.getBool(SettingKeys.baselinePending(a.id), false))
         }
     }
 
@@ -171,6 +172,11 @@ class NotificationIngestor(
                 val acc = v.account!!
                 val kind = parsed.kind!!
                 val direction = parsed.direction!!
+                // First bank-reported balance defines the starting point when the user did not enter one.
+                if (v.effect == Effect.APPLY && !acc.baselineKnown && parsed.balanceAfterHalalas != null) {
+                    ledger.adoptBaseline(acc.id, parsed.balanceAfterHalalas - direction.sign * parsed.amountHalalas!!)
+                    settings.putBool(SettingKeys.baselinePending(acc.id), false)
+                }
                 val categoryId = classifier.classify(parsed.merchant, kind)
                 val title = parsed.merchant ?: kind.arabic
                 val status = when (v.effect) { Effect.APPLY -> TxStatus.POSTED; Effect.PENDING_RECORD -> TxStatus.PENDING; else -> TxStatus.REJECTED }
@@ -257,6 +263,10 @@ class NotificationIngestor(
             if (kind == TxKind.REVERSAL) throw LedgerException("العمليات العكسية تُعالج يدوياً بعكس العملية الأصلية")
             val categoryId = classifier.classify(s.merchant, kind)
             val bank = s.bankCode
+            if (settings.getBool(SettingKeys.baselinePending(accountId), false) && s.balanceAfter != null && s.status != ParsedStatus.PENDING.name) {
+                ledger.adoptBaseline(accountId, s.balanceAfter - dir.sign * amount)
+                settings.putBool(SettingKeys.baselinePending(accountId), false)
+            }
             val res = ledger.postInTransaction(
                 NewTx(
                     accountId = accountId, kind = kind, direction = dir, amount = amount,

@@ -38,7 +38,7 @@ fun TransactionsScreen(vm: AppViewModel, nav: NavController, title: String = "ا
     var sheet by remember { mutableStateOf(false) }
     val now = System.currentTimeMillis()
 
-    val quick = listOf("الكل" to TxFilter(), "المصروفات" to TxFilter(treatment = Treatment.EXPENSE), "الدخل" to TxFilter(treatment = Treatment.INCOME), "تحويلات داخلية" to TxFilter(treatment = Treatment.TRANSFER), "معلقة" to TxFilter(status = TxStatus.PENDING))
+    val quick = listOf("الكل" to TxFilter(), "المصروفات" to TxFilter(treatment = Treatment.EXPENSE), "الدخل" to TxFilter(treatment = Treatment.INCOME), "غير مصنّفة" to TxFilter(uncategorized = true), "تحويلات داخلية" to TxFilter(treatment = Treatment.TRANSFER), "معلقة" to TxFilter(status = TxStatus.PENDING))
     ScreenScaffold(title, onBack = onBack, actions = {
         IconButton(onClick = { sheet = true }) { BadgedBox(badge = { if (filter != preset) Badge() }) { Icon(Icons.Rounded.FilterList, "تصفية") } }
     }) { pad ->
@@ -50,7 +50,7 @@ fun TransactionsScreen(vm: AppViewModel, nav: NavController, title: String = "ا
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
             )
             if (preset == TxFilter()) Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                ChipRow(quick.map { (l, f) -> l to (filter.treatment == f.treatment && filter.status == f.status) }) { i -> vm.setFilter(quick[i].second.copy(query = filter.query, accountId = filter.accountId, from = filter.from, to = filter.to)) }
+                ChipRow(quick.map { (l, f) -> l to (filter.treatment == f.treatment && filter.status == f.status && filter.uncategorized == f.uncategorized) }) { i -> vm.setFilter(quick[i].second.copy(query = filter.query, accountId = filter.accountId, from = filter.from, to = filter.to)) }
             }
             if (list.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

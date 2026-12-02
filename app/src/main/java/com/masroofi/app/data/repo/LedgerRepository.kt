@@ -67,7 +67,9 @@ class LedgerRepository(private val db: AppDatabase, private val clock: () -> Lon
     private val txs get() = db.transactions()
 
     // ------------------------------------------------------------------ accounts
-    suspend fun createAccount(userId: Long, a: NewAccount): Long = db.withTransaction {
+    suspend fun createAccount(userId: Long, input: NewAccount): Long = db.withTransaction {
+        // digits are stored in Western form so "١٢٣٤٥" typed on an Arabic keyboard still matches the bank's "12345"
+        val a = input.copy(last4 = input.last4?.let { com.masroofi.app.core.ArabicText.normalizeDigits(it) }, cardLast4s = input.cardLast4s.map { com.masroofi.app.core.ArabicText.normalizeDigits(it) })
         val now = a.createdAt ?: clock()
         val id = accounts.insert(
             AccountEntity(
@@ -78,12 +80,13 @@ class LedgerRepository(private val db: AppDatabase, private val clock: () -> Lon
             )
         )
         txs.insertHistory(BalanceHistoryEntity(accountId = id, delta = a.openingBalance, balanceBefore = 0, balanceAfter = a.openingBalance, reason = "OPENING", at = now))
-        a.cardLast4s.filter { it.length == 4 }.distinct().forEach { accounts.insertCard(CardEntity(accountId = id, last4 = it, createdAt = now)) }
+        a.cardLast4s.filter { it.length in 4..6 && it.all(Char::isDigit) }.distinct().forEach { accounts.insertCard(CardEntity(accountId = id, last4 = it, createdAt = now)) }
         id
     }
 
-    suspend fun addCard(accountId: Long, last4: String, network: String = "MADA", label: String = "") {
-        require(last4.length == 4 && last4.all { it.isDigit() }) { "آخر أربعة أرقام فقط" }
+    suspend fun addCard(accountId: Long, rawLast4: String, network: String = "MADA", label: String = "") {
+        val last4 = com.masroofi.app.core.ArabicText.normalizeDigits(rawLast4)
+        require(last4.length in 4..6 && last4.all { it.isDigit() }) { "اكتب آخر 4 أو 5 أرقام من البطاقة فقط" }
         accounts.insertCard(CardEntity(accountId = accountId, last4 = last4, network = network, label = label, createdAt = clock()))
     }
 
@@ -303,6 +306,19 @@ class LedgerRepository(private val db: AppDatabase, private val clock: () -> Lon
         accounts.applyDelta(accountId, diff, dep, deb, id, now, now)
         txs.insertHistory(BalanceHistoryEntity(accountId = accountId, transactionId = id, reconciliationId = reconciliationId, delta = diff, balanceBefore = before, balanceAfter = after, reason = "ADJUSTMENT", at = now))
         saved
+    }
+
+    /**
+     * Sets the account's starting point to [balance] without creating a transaction: the opening balance and the current
+     * balance move together, so history stays consistent (opening + posted effects == current) and nothing is double counted.
+     */
+    suspend fun adoptBaseline(accountId: Long, balance: Long) = db.withTransaction {
+        val a = accounts.get(accountId) ?: throw LedgerException("الحساب غير موجود")
+        val diff = Money.sub(balance, a.currentBalance)
+        if (diff == 0L) return@withTransaction
+        val now = clock()
+        accounts.update(a.copy(openingBalance = Money.add(a.openingBalance, diff), currentBalance = balance, lastUpdatedAt = now))
+        txs.insertHistory(BalanceHistoryEntity(accountId = accountId, delta = diff, balanceBefore = a.currentBalance, balanceAfter = balance, reason = "BASELINE", at = now))
     }
 
     // ------------------------------------------------------------------ audit

@@ -35,7 +35,9 @@ enum class Reason(val arabic: String) {
 /** Minimal view of an account used for matching (keeps this package free of Room/Android). */
 data class AccountView(
     val id: Long, val bankCode: String, val last4: String?, val cardTails: List<String>, val type: AccountType,
-    val balance: Long, val currency: String
+    val balance: Long, val currency: String,
+    /** false while the user has not told us the starting balance: the balance cross-check is skipped (never guessed). */
+    val baselineKnown: Boolean = true
 )
 
 enum class DupState { NONE, HARD, SOFT }
@@ -65,12 +67,22 @@ data class Verification(
 object VerificationEngine {
     const val MAX_AUTO_AMOUNT = 100_000_000L // 1,000,000.00 SAR
 
+    /**
+     * Banks print the last 4 or 5 digits of a card (sometimes 6); the user may have typed 4 or 5. Two tails match when
+     * their common trailing part (at least 4 digits) is identical, so "2345" matches "12345" and "12345" matches "12345".
+     */
+    fun tailMatches(a: String?, b: String?): Boolean {
+        if (a.isNullOrBlank() || b.isNullOrBlank()) return false
+        val n = minOf(a.length, b.length)
+        return n >= 4 && a.takeLast(n) == b.takeLast(n)
+    }
+
     fun matchAccount(p: ParsedMessage, accounts: List<AccountView>): AccountMatch {
         val bank = p.bankCode ?: return AccountMatch.None
         val bankAccounts = accounts.filter { it.bankCode == bank }
         val tails = listOfNotNull(p.cardLast4, p.accountLast4)
         if (tails.isNotEmpty()) {
-            val hit = bankAccounts.filter { a -> tails.any { t -> a.last4 == t || t in a.cardTails } }
+            val hit = bankAccounts.filter { a -> tails.any { t -> tailMatches(a.last4, t) || a.cardTails.any { c -> tailMatches(c, t) } } }
             return when {
                 hit.size == 1 -> AccountMatch.Unique(hit.first(), true)
                 hit.size > 1 -> AccountMatch.Ambiguous(hit)
@@ -136,7 +148,9 @@ object VerificationEngine {
         if (account != null && p.direction != null) {
             expected = Money.add(account.balance, p.direction.sign * amount)
             val reported = p.balanceAfterHalalas
-            if (reported != null && account.type != AccountType.CREDIT_CARD) {
+            if (!account.baselineKnown) {
+                // starting balance unknown: nothing to cross-check against; the first reported balance becomes the baseline
+            } else if (reported != null && account.type != AccountType.CREDIT_CARD) {
                 if (reported == expected) verified = true else review += Reason.BALANCE_MISMATCH
             } else if (reported == null && expected < 0 && account.type != AccountType.CREDIT_CARD) {
                 review += Reason.NEGATIVE_BALANCE

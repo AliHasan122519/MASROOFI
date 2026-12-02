@@ -43,6 +43,9 @@ fun iconFor(key: String): ImageVector = when (key) {
     "clothes" -> Icons.Rounded.Checkroom
     "home" -> Icons.Rounded.Home
     "flag" -> Icons.Rounded.Flag
+    "care" -> Icons.Rounded.Spa
+    "fee" -> Icons.Rounded.AccountBalance
+    "cash" -> Icons.Rounded.Payments
     else -> Icons.Rounded.Category
 }
 

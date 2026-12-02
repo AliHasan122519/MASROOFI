@@ -44,25 +44,29 @@ private fun MenuRow(icon: ImageVector, title: String, subtitle: String? = null, 
     }
 }
 
-/** "حسابي" tab: profile + entry points to everything that is not on the bottom bar. */
+/** "المزيد" tab: the few things you need often, then the optional extra tools. */
 @Composable
 fun MeScreen(vm: AppViewModel, nav: NavController) {
     val user by vm.user.collectAsState()
     val review by vm.reviewCount.collectAsState()
     val unread by vm.unread.collectAsState()
+    val uncat by vm.uncategorizedCount.collectAsState()
     val accounts by vm.accounts.collectAsState()
     var pickAccount by remember { mutableStateOf(false) }
-    Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = { TopAppBar(title = { Text("حسابي", style = MaterialTheme.typography.titleLarge) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)) }) { pad ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = { TopAppBar(title = { Text("المزيد", style = MaterialTheme.typography.titleLarge) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)) }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Hero {
                 Text(user?.displayName ?: "", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleLarge)
                 Text(user?.email ?: "حساب محلي على هذا الجهاز", color = Palette.GoldSoft, style = MaterialTheme.typography.bodySmall)
             }
             SoftCard {
+                MenuRow(Icons.Rounded.HelpOutline, "عمليات غير مصنّفة", "لم يتعرف عليها التطبيق — صنّفها بضغطة", if (uncat > 0) "$uncat" else null) { nav.navigate(Routes.UNCATEGORIZED) }
+                MenuRow(Icons.Rounded.BarChart, "التقارير والتصدير", "PDF و Excel") { nav.navigate(Routes.REPORTS) }
                 MenuRow(Icons.Rounded.FactCheck, "تحتاج مراجعة", "عمليات من الإشعارات لم تُعتمد بعد", if (review > 0) "$review" else null) { nav.navigate(Routes.REVIEW) }
                 MenuRow(Icons.Rounded.Notifications, "الإشعارات", badge = if (unread > 0) "$unread جديد" else null) { nav.navigate(Routes.NOTIFICATIONS) }
                 MenuRow(Icons.Rounded.AutoAwesome, "المساعد المالي", "اسأل عن مصروفاتك ودخلك") { nav.navigate(Routes.ASSISTANT) }
             }
+            Text("أدوات إضافية (اختيارية)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SoftCard {
                 MenuRow(Icons.Rounded.Payments, "الدخل") { nav.navigate(Routes.INCOME) }
                 MenuRow(Icons.Rounded.ShoppingCart, "المصروفات") { nav.navigate(Routes.EXPENSES) }

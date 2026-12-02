@@ -8,6 +8,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 val LocalHideBalances = compositionLocalOf { false }
+/** Accounts whose starting balance is still unknown (it is filled in by the first bank-reported balance). */
+val LocalPendingBaselines = compositionLocalOf<Set<Long>> { emptySet() }
 
 private val ar: Locale = Locale.forLanguageTag("ar-SA-u-nu-latn-ca-gregory")
 private val fDate = DateTimeFormatter.ofPattern("d MMMM yyyy", ar).withZone(Periods.ZONE)

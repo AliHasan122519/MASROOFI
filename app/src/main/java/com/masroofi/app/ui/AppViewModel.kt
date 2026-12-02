@@ -25,10 +25,16 @@ data class HomeState(
 data class TxFilter(
     val query: String = "", val from: Long? = null, val to: Long? = null, val minAmount: Long? = null, val maxAmount: Long? = null,
     val bankCode: String? = null, val accountId: Long? = null, val kind: TxKind? = null, val categoryId: Long? = null,
-    val status: TxStatus? = null, val direction: TxDirection? = null, val treatment: Treatment? = null
+    val status: TxStatus? = null, val direction: TxDirection? = null, val treatment: Treatment? = null,
+    /** only purchases the app could not categorise */
+    val uncategorized: Boolean = false,
+    /** exclude pending / rejected / reversed rows (what reports count) */
+    val countedOnly: Boolean = false
 ) {
     val active get() = this != TxFilter()
 }
+
+enum class HomePeriod(val arabic: String) { WEEK("الأسبوع"), MONTH("الشهر"), YEAR("السنة") }
 
 /** Atomic start-up snapshot; the flow stays null until user, settings and accounts have all been read once (prevents onboarding flashes). */
 data class Boot(val user: UserEntity?, val settings: Map<String, String>, val accounts: List<AccountEntity>)
@@ -43,6 +49,8 @@ class AppViewModel @JvmOverloads constructor(app: Application, container: AppCon
     val settings = c.settings.all.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val accounts = db.accounts().observeActive().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val categories = db.categories().observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val uncategorized = db.transactions().observeUncategorized().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+    val uncategorizedCount = db.transactions().observeUncategorizedCount().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     val reviewCount = db.captures().observeReviewCount().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     val unread = db.misc().observeUnread().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     val notifications = db.misc().observeNotifications(200).stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
@@ -53,6 +61,16 @@ class AppViewModel @JvmOverloads constructor(app: Application, container: AppCon
     val templates = db.misc().observeTemplates().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val recentTx = db.transactions().observeRecent(300).stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val reconciliations = db.misc().observeReconciliations().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    // ---- simple home: spending per category for the chosen period
+    private val _period = MutableStateFlow(HomePeriod.MONTH)
+    val period: StateFlow<HomePeriod> = _period
+    fun setPeriod(p: HomePeriod) { _period.value = p }
+    fun rangeOf(p: HomePeriod, now: Long = System.currentTimeMillis()) = when (p) { HomePeriod.WEEK -> Periods.week(now); HomePeriod.MONTH -> Periods.month(now); HomePeriod.YEAR -> Periods.year(now) }
+    val periodSummary: StateFlow<PeriodSummary?> = _period.flatMapLatest { p ->
+        val range = rangeOf(p)
+        db.transactions().observeLite(range.from, range.to).map { c.reports.summary(range) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val tick = MutableStateFlow(0)
     fun refresh() { tick.value++ }
@@ -104,6 +122,8 @@ class AppViewModel @JvmOverloads constructor(app: Application, container: AppCon
         f.status?.let { where += "status = ?"; args += it.name }
         f.direction?.let { where += "direction = ?"; args += it.name }
         f.treatment?.let { where += "treatment = ?"; args += it.name }
+        if (f.uncategorized) where += "(categoryId IS NULL AND treatment = 'EXPENSE')"
+        if (f.countedOnly || f.uncategorized) where += "(status = 'POSTED' AND reversedById IS NULL AND kind != 'REVERSAL')"
         val sql = "SELECT * FROM transactions" + (if (where.isEmpty()) "" else " WHERE " + where.joinToString(" AND ")) + " ORDER BY occurredAt DESC, id DESC LIMIT 1000"
         return androidx.sqlite.db.SimpleSQLiteQuery(sql, args.toTypedArray())
     }
@@ -114,9 +134,16 @@ class AppViewModel @JvmOverloads constructor(app: Application, container: AppCon
         onDone()
     }
 
-    fun addAccount(a: NewAccount, onDone: (Long) -> Unit = {}) = launch {
+    fun addAccount(a: NewAccount, balanceUnknown: Boolean = false, onDone: (Long) -> Unit = {}) = launch {
         val uid = db.users().getUser()?.id ?: db.users().insert(UserEntity(displayName = "مستخدم", createdAt = System.currentTimeMillis()))
-        onDone(c.ledger.createAccount(uid, a))
+        val id = c.ledger.createAccount(uid, a)
+        if (balanceUnknown) c.settings.putBool(SettingKeys.baselinePending(id), true)
+        onDone(id)
+    }
+    /** User states the real balance now (e.g. for a card whose balance was left empty). */
+    fun setBalance(accountId: Long, balance: Long) = launch {
+        c.ledger.adoptBaseline(accountId, balance)
+        c.settings.putBool(SettingKeys.baselinePending(accountId), false)
     }
 
     fun archiveAccount(id: Long) = launch { db.accounts().get(id)?.let { db.accounts().update(it.copy(archived = true)) } }
@@ -125,7 +152,9 @@ class AppViewModel @JvmOverloads constructor(app: Application, container: AppCon
 
     // ---------------------------------------------------------------- transactions
     fun addManual(accountId: Long, dir: TxDirection, amount: Long, at: Long, title: String, merchant: String?, categoryId: Long?, note: String?, incomeKind: IncomeKind?, onDone: () -> Unit) = launch {
-        val res = c.ledger.addManual(accountId, dir, amount, at, title, merchant, categoryId, note, incomeKind)
+        // a manual expense with no category chosen is still filed automatically when the merchant/title is a known one
+        val cat = categoryId ?: if (dir == TxDirection.DEBIT) c.classifier.classify(merchant?.takeIf { it.isNotBlank() } ?: title, TxKind.MANUAL_EXPENSE) else null
+        val res = c.ledger.addManual(accountId, dir, amount, at, title, merchant, cat, note, incomeKind)
         if (res is PostResult.Posted) db.accounts().get(accountId)?.let { c.alerts.onPosted(res.tx, it) }
         if (!merchant.isNullOrBlank() && categoryId != null) c.classifier.learn(merchant, categoryId)
         onDone()
