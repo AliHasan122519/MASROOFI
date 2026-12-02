@@ -44,52 +44,30 @@ private fun MenuRow(icon: ImageVector, title: String, subtitle: String? = null, 
     }
 }
 
-/** "المزيد" tab: the few things you need often, then the optional extra tools. */
+/** "المزيد": a short list. Everything else is automatic. */
 @Composable
 fun MeScreen(vm: AppViewModel, nav: NavController) {
-    val user by vm.user.collectAsState()
     val review by vm.reviewCount.collectAsState()
     val unread by vm.unread.collectAsState()
     val uncat by vm.uncategorizedCount.collectAsState()
-    val accounts by vm.accounts.collectAsState()
-    var pickAccount by remember { mutableStateOf(false) }
-    Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = { TopAppBar(title = { Text("المزيد", style = MaterialTheme.typography.titleLarge) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)) }) { pad ->
+    ScreenScaffold("المزيد", onBack = { nav.popBackStack() }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Hero {
-                Text(user?.displayName ?: "", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleLarge)
-                Text(user?.email ?: "حساب محلي على هذا الجهاز", color = Palette.GoldSoft, style = MaterialTheme.typography.bodySmall)
-            }
             SoftCard {
                 MenuRow(Icons.Rounded.HelpOutline, "عمليات غير مصنّفة", "لم يتعرف عليها التطبيق — صنّفها بضغطة", if (uncat > 0) "$uncat" else null) { nav.navigate(Routes.UNCATEGORIZED) }
-                MenuRow(Icons.Rounded.BarChart, "التقارير والتصدير", "PDF و Excel") { nav.navigate(Routes.REPORTS) }
                 MenuRow(Icons.Rounded.FactCheck, "تحتاج مراجعة", "عمليات من الإشعارات لم تُعتمد بعد", if (review > 0) "$review" else null) { nav.navigate(Routes.REVIEW) }
                 MenuRow(Icons.Rounded.Notifications, "الإشعارات", badge = if (unread > 0) "$unread جديد" else null) { nav.navigate(Routes.NOTIFICATIONS) }
-                MenuRow(Icons.Rounded.AutoAwesome, "المساعد المالي", "اسأل عن مصروفاتك ودخلك") { nav.navigate(Routes.ASSISTANT) }
-            }
-            Text("أدوات إضافية (اختيارية)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SoftCard {
-                MenuRow(Icons.Rounded.Payments, "الدخل") { nav.navigate(Routes.INCOME) }
-                MenuRow(Icons.Rounded.ShoppingCart, "المصروفات") { nav.navigate(Routes.EXPENSES) }
-                MenuRow(Icons.Rounded.SwapHoriz, "تحويل بين حساباتي") { nav.navigate(Routes.TRANSFER) }
+                MenuRow(Icons.Rounded.BarChart, "التقارير والتصدير", "PDF و Excel") { nav.navigate(Routes.REPORTS) }
                 MenuRow(Icons.Rounded.Category, "التصنيفات") { nav.navigate(Routes.CATEGORIES) }
-                MenuRow(Icons.Rounded.PieChart, "الميزانية") { nav.navigate(Routes.BUDGET) }
-                MenuRow(Icons.Rounded.Flag, "الأهداف") { nav.navigate(Routes.GOALS) }
-                MenuRow(Icons.Rounded.Savings, "المدخرات") { nav.navigate(Routes.SAVINGS) }
-                MenuRow(Icons.Rounded.EventNote, "الفواتير والالتزامات") { nav.navigate(Routes.BILLS) }
-                MenuRow(Icons.Rounded.Balance, "مطابقة الرصيد مع البنك") { if (accounts.size == 1) nav.navigate(Routes.reconcile(accounts.first().id)) else pickAccount = true }
             }
             SoftCard {
                 MenuRow(Icons.Rounded.Settings, "الإعدادات") { nav.navigate(Routes.SETTINGS) }
                 MenuRow(Icons.Rounded.Lock, "الأمان والخصوصية") { nav.navigate(Routes.PRIVACY) }
                 MenuRow(Icons.Rounded.Backup, "النسخ الاحتياطي والاستعادة") { nav.navigate(Routes.BACKUP) }
-                MenuRow(Icons.Rounded.Info, "حول التطبيق وسياسة الخصوصية") { nav.navigate(Routes.ABOUT) }
+                MenuRow(Icons.Rounded.Info, "حول التطبيق") { nav.navigate(Routes.ABOUT) }
             }
             Spacer(Modifier.height(16.dp))
         }
     }
-    if (pickAccount) AlertDialog(onDismissRequest = { pickAccount = false }, title = { Text("اختر الحساب") },
-        text = { Column { accounts.forEach { a -> TextButton({ pickAccount = false; nav.navigate(Routes.reconcile(a.id)) }, Modifier.fillMaxWidth()) { Text(a.name, Modifier.fillMaxWidth()) } } } },
-        confirmButton = {}, dismissButton = { TextButton({ pickAccount = false }) { Text("إغلاق") } })
 }
 
 @Composable
@@ -101,17 +79,17 @@ fun SettingsScreen(vm: AppViewModel, nav: NavController) {
     LaunchedEffect(Unit) { refreshAccess() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refreshAccess() }
     val monitored = st[SettingKeys.MONITORED_PACKAGES]?.split(",")?.filter { it.isNotBlank() }.orEmpty()
-    val listening = st.bool(SettingKeys.LISTENING_ENABLED, false)
+    val listening = st.bool(SettingKeys.LISTENING_ENABLED, true)
     ScreenScaffold("الإعدادات", onBack = { nav.popBackStack() }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SectionTitle("قراءة إشعارات البنوك")
             SoftCard {
-                Text("يقرأ التطبيق إشعارات تطبيقات البنوك التي تختارها فقط، ويعالجها على جهازك دون إرسالها لأي خادم. رسائل OTP لا تُحفظ إطلاقاً.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("يعمل في الخلفية دون فتح التطبيق وبلا أي استهلاك يُذكر للبطارية: يستلم الإشعار من النظام لحظة وصوله فقط. يقرأ إشعارات تطبيقات البنوك المعروفة ورسائل البنوك فقط، ويعالجها على جهازك دون إرسالها لأي خادم. رسائل OTP لا تُحفظ إطلاقاً.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 LabeledRow("إذن الوصول للإشعارات (النظام)") { Pill(if (access) "ممنوح" else "غير ممنوح", if (access) Palette.Income else Palette.Expense) }
                 if (!access) Button({ ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, Modifier.fillMaxWidth()) { Text("منح الإذن من إعدادات النظام") }
                 SwitchRow("تفعيل قراءة الإشعارات", if (!access) "يلزم منح الإذن أولاً" else null, listening && access, { vm.putBool(SettingKeys.LISTENING_ENABLED, it) }, enabled = access)
-                MenuRow(Icons.Rounded.Apps, "التطبيقات المراقبة", if (monitored.isEmpty()) "لم يُختر أي تطبيق (رسائل SMS من البنوك المعروفة تُقرأ تلقائياً)" else "${monitored.size} تطبيق") { nav.navigate(Routes.MONITORED) }
+                MenuRow(Icons.Rounded.Apps, "تطبيقات إضافية", if (monitored.isEmpty()) "تطبيقات البنوك المعروفة ورسائل SMS تُقرأ تلقائياً — أضف تطبيقاً آخر عند الحاجة" else "${monitored.size} تطبيق إضافي") { nav.navigate(Routes.MONITORED) }
                 SwitchRow("التسجيل التلقائي للعمليات المؤكدة", "إيقافه يجعل كل عملية تنتظر مراجعتك قبل تعديل الرصيد", st.bool(SettingKeys.AUTO_POST, true), { vm.putBool(SettingKeys.AUTO_POST, it) })
                 MenuRow(Icons.Rounded.Science, "قوالب البنوك", "عرض/استيراد قوالب الإشعارات") { nav.navigate(Routes.TEMPLATES) }
             }
@@ -125,16 +103,10 @@ fun SettingsScreen(vm: AppViewModel, nav: NavController) {
             SoftCard {
                 SwitchRow("إشعارات النظام", "إظهار التنبيهات في شريط الإشعارات (المبالغ مخفية في الشاشة المقفلة)", st.bool(SettingKeys.SYSTEM_NOTIFICATIONS, true), { vm.putBool(SettingKeys.SYSTEM_NOTIFICATIONS, it) })
                 listOf(
-                    NotificationType.NEW_TRANSACTION to "عملية جديدة", NotificationType.INCOMING to "حوالة/دخل وارد", NotificationType.DEBIT to "خصم/مصروف", NotificationType.LOW_BALANCE to "انخفاض الرصيد",
-                    NotificationType.BUDGET_70 to "الميزانية 70%", NotificationType.BUDGET_90 to "الميزانية 90%", NotificationType.BUDGET_100 to "تجاوز الميزانية", NotificationType.BILL_DUE to "استحقاق الفواتير",
-                    NotificationType.GOAL_ACHIEVED to "تحقيق هدف", NotificationType.NEEDS_REVIEW to "عملية تحتاج مراجعة", NotificationType.RECONCILIATION_DIFF to "فرق في مطابقة الرصيد"
+                    NotificationType.DEBIT to "خصم/مصروف", NotificationType.INCOMING to "حوالة/دخل وارد", NotificationType.LOW_BALANCE to "انخفاض الرصيد", NotificationType.NEEDS_REVIEW to "عملية تحتاج مراجعة"
                 ).forEach { (t, label) -> SwitchRow(label, checked = st.bool(SettingKeys.alert(t), true), onChange = { vm.putBool(SettingKeys.alert(t), it) }) }
-            }
-            SectionTitle("المزامنة السحابية")
-            SoftCard {
-                val configured = BuildConfig.SUPABASE_URL.isNotBlank() && BuildConfig.SUPABASE_ANON_KEY.isNotBlank()
-                LabeledRow("الحالة") { Pill(if (configured) "مهيّأة في البناء" else "غير مفعّلة", if (configured) Palette.Income else Palette.Warn) }
-                Text(if (configured) "المزامنة تتطلب موافقتك الصريحة ولم تُفعَّل بعد في هذه النسخة." else "التطبيق يعمل بالكامل دون إنترنت. لتفعيل حساب سحابي ضع supabase.url و supabase.anonKey في local.properties وأعد البناء (انظر README).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val budgetTypes = listOf(NotificationType.BUDGET_70, NotificationType.BUDGET_90, NotificationType.BUDGET_100)
+                SwitchRow("اقتراب حد التصنيف أو تجاوزه", checked = budgetTypes.all { st.bool(SettingKeys.alert(it), true) }, onChange = { on -> budgetTypes.forEach { vm.putBool(SettingKeys.alert(it), on) } })
             }
             Spacer(Modifier.height(24.dp))
         }

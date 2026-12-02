@@ -19,6 +19,10 @@ object SettingKeys {
     const val TELEGRAM_CONSENT = "telegram_consent"
     const val AI_REMOTE_CONSENT = "ai_remote_consent"
     const val TEMPLATE_UPDATE_URL = "template_update_url"
+    /** share of the monthly money kept as savings (0..60, default 20) */
+    const val SAVING_PCT = "saving_pct"
+    /** money (halalas) the person puts on this card each month (salary / allowance); 0 = not set */
+    fun monthlyAmount(accountId: Long) = "monthly_amount_$accountId"
     fun alert(t: NotificationType) = "alert_${t.name}"
     /** "1" while the user has not entered a starting balance for this account; the first bank-reported balance fills it in. */
     fun baselinePending(accountId: Long) = "baseline_pending_$accountId"

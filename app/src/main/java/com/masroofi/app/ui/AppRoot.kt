@@ -29,8 +29,7 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 private val tabs = listOf(
     Tab(Routes.HOME, "الرئيسية", Icons.Outlined.Home, Icons.Rounded.Home),
     Tab(Routes.TRANSACTIONS, "العمليات", Icons.Outlined.ReceiptLong, Icons.Rounded.ReceiptLong),
-    Tab(Routes.CARDS, "البطاقات", Icons.Outlined.CreditCard, Icons.Rounded.CreditCard),
-    Tab(Routes.ME, "المزيد", Icons.Outlined.Menu, Icons.Rounded.Menu)
+    Tab(Routes.CARDS, "البطاقات", Icons.Outlined.CreditCard, Icons.Rounded.CreditCard)
 )
 
 /**
@@ -114,14 +113,7 @@ private fun MainNav(vm: AppViewModel, onSecureChanged: () -> Unit) {
             composable(Routes.TRANSFER) { TransferScreen(vm, nav) }
             composable(Routes.REVIEW) { ReviewScreen(vm, nav) }
             composable(Routes.RECONCILE, listOf(navArgument("id") { type = NavType.LongType })) { ReconcileScreen(vm, nav, it.arguments!!.getLong("id")) }
-            composable(Routes.EXPENSES) { TransactionsScreen(vm, nav, "المصروفات", TxFilter(treatment = Treatment.EXPENSE)) { nav.popBackStack() } }
-            composable(Routes.INCOME) { TransactionsScreen(vm, nav, "الدخل", TxFilter(treatment = Treatment.INCOME)) { nav.popBackStack() } }
             composable(Routes.CATEGORIES) { CategoriesScreen(vm, nav) }
-            composable(Routes.BUDGET) { BudgetScreen(vm, nav) }
-            composable(Routes.GOALS) { GoalsScreen(vm, nav) }
-            composable(Routes.SAVINGS) { SavingsScreen(vm, nav) }
-            composable(Routes.BILLS) { BillsScreen(vm, nav) }
-            composable(Routes.ASSISTANT) { AssistantScreen(vm, nav) }
             composable(Routes.NOTIFICATIONS) { NotificationsScreen(vm, nav) }
             composable(Routes.SETTINGS) { SettingsScreen(vm, nav) }
             composable(Routes.PRIVACY) { PrivacySecurityScreen(vm, nav, onSecureChanged) }

@@ -74,11 +74,8 @@ class UiRenderTest {
         // an unclear/needs-review bank message (unknown card tail) so the review queue is real data
         c.ingestor.ingest(RawMessage("com.google.android.apps.messaging", "AlRajhiBank", "شراء عبر نقاط البيع بمبلغ 75.00 SAR لدى جرير بطاقة مدى 7777 رصيد 9,000.00", now, "kk1"))
         c.alerts.alert(NotificationType.SYSTEM, "مرحباً بك", "تم إعداد حسابك", "welcome")
-        db.planning().insertBudget(BudgetEntity(categoryId = null, period = BudgetPeriod.MONTHLY, limitAmount = 600_000, createdAt = now))
-        db.planning().insertBudget(BudgetEntity(categoryId = cat("مطاعم"), period = BudgetPeriod.MONTHLY, limitAmount = 5_000, createdAt = now))
-        val gid = db.planning().insertGoal(SavingsGoalEntity(name = "رحلة الصيف", targetAmount = 2_000_000, startDate = now, endDate = now + 200 * 86_400_000L, createdAt = now))
-        db.planning().insertContribution(GoalContributionEntity(goalId = gid, amount = 500_000, at = now))
-        db.planning().insertBill(BillEntity(name = "إيجار الشقة", kind = BillKind.RENT, amount = 350_000, dueDate = now + 2 * 86_400_000L, recurrence = Recurrence.MONTHLY))
+        c.settings.put(SettingKeys.monthlyAmount(rajhi), "1500000")          // the person told the app this card receives 15,000 each month
+        c.budget.setLimit(cat("مطاعم"), 5_000)                                  // and fixed the restaurants limit by hand
         c.settings.put(SettingKeys.ONBOARDING_DONE, "1")
         vm = AppViewModel(app, c)
         Unit
@@ -99,14 +96,25 @@ class UiRenderTest {
 
     @Test fun home() {
         show { HomeScreen(vm, it) }; rule.mainClock.advanceTimeBy(1000); shot("home")
-        rule.onNodeWithText("إجمالي المصروفات هذا الشهر").assertExists()
-        rule.onNodeWithText("المصروفات حسب التصنيف").assertExists()
+        rule.onNodeWithText("المتبقي لك هذا الشهر").assertExists()
+        rule.onNodeWithTag("hero-remaining").assertExists()
+        rule.onNodeWithText("الحد والمتبقي لكل تصنيف").assertExists()
         rule.onNodeWithTag("cat-المطاعم").assertExists(); rule.onNodeWithTag("cat-البقالة").assertExists(); rule.onNodeWithTag("cat-الوقود").assertExists()
-        rule.onNodeWithTag("uncat-card").assertExists()           // the unrecognised Jarir purchase pointed at an unknown card -> review; the manual no-merchant one is unfiled
+        rule.onNodeWithText("حد محدد يدوياً").assertExists()                     // restaurants was fixed by hand
+        rule.onNodeWithTag("uncat-card").assertExists()
         rule.onNodeWithTag("theme-toggle").assertExists()
     }
-    @Test fun homeDark() { show("dark") { HomeScreen(vm, it) }; rule.mainClock.advanceTimeBy(1000); shot("home_dark"); rule.onNodeWithText("المصروفات حسب التصنيف").assertExists() }
-    @Test fun homeYear() { show { HomeScreen(vm, it) }; rule.onNodeWithText("السنة").performClick(); rule.mainClock.advanceTimeBy(1000); shot("home_year"); rule.onNodeWithText("إجمالي المصروفات هذه السنة").assertExists() }
+    @Test fun homeDark() { show("dark") { HomeScreen(vm, it) }; rule.mainClock.advanceTimeBy(1000); shot("home_dark"); rule.onNodeWithText("الحد والمتبقي لكل تصنيف").assertExists() }
+    @Test fun homeEditAmounts() {
+        show { HomeScreen(vm, it) }; rule.mainClock.advanceTimeBy(1000)
+        rule.onNodeWithTag("edit-amounts").performClick(); rule.waitForIdle()
+        shot("home_amounts_dialog")
+        rule.onNodeWithText("مبلغك الشهري").assertExists()
+        rule.onNodeWithTag("amount-$rajhi").performTextClearance(); rule.onNodeWithTag("amount-$rajhi").performTextInput("2000")
+        rule.onNodeWithTag("amounts-save").performClick()
+        repeat(8) { Thread.sleep(150); rule.waitForIdle() }
+        assertEquals(200_000L, runBlocking { c.settings.getLong(SettingKeys.monthlyAmount(rajhi), 0) })
+    }
     @Test fun uncategorized() {
         show { UncategorizedScreen(vm, it) }; shot("uncategorized")
         rule.onNodeWithText("عمليات غير مصنّفة").assertExists()
@@ -124,12 +132,7 @@ class UiRenderTest {
     @Test fun addExpense() { show { AddTransactionScreen(vm, it, false) }; shot("add_expense") }
     @Test fun transfer() { show { TransferScreen(vm, it) }; shot("transfer") }
     @Test fun review() { show { ReviewScreen(vm, it) }; rule.mainClock.advanceTimeBy(500); shot("review") }
-    @Test fun budget() { show { BudgetScreen(vm, it) }; rule.mainClock.advanceTimeBy(500); shot("budget") }
-    @Test fun goals() { show { GoalsScreen(vm, it) }; shot("goals") }
-    @Test fun savings() { show { SavingsScreen(vm, it) }; shot("savings") }
-    @Test fun bills() { show { BillsScreen(vm, it) }; shot("bills") }
     @Test fun categories() { show { CategoriesScreen(vm, it) }; shot("categories") }
-    @Test fun assistant() { show { AssistantScreen(vm, it) }; shot("assistant") }
     @Test fun notifications() { show { NotificationsScreen(vm, it) }; shot("notifications") }
     @Test fun settings() { show { SettingsScreen(vm, it) }; shot("settings") }
     @Test fun privacy() { show { PrivacySecurityScreen(vm, it) {} }; shot("privacy") }
@@ -176,7 +179,8 @@ class AppRootFlowTest {
         rule.onNodeWithTag("digits").performTextInput("١٢٣٤٥")
         rule.onNodeWithTag("save").performScrollTo().performClick(); settle()
         // home
-        rule.onNodeWithText("إجمالي المصروفات هذا الشهر").assertExists()
+        rule.onNodeWithText("إجمالي مصروفات هذا الشهر").assertExists()
+        rule.onNodeWithTag("set-amount").assertExists()      // no monthly amount yet: the app invites the person to set it
         shot("flow_2_home")
         val acc = runBlocking { c.db.accounts().active() }
         assertEquals(1, acc.size); assertEquals("12345", acc[0].last4); assertEquals(0L, acc[0].openingBalance)
@@ -187,6 +191,13 @@ class AppRootFlowTest {
         settle()
         rule.onNodeWithTag("cat-المقاهي").assertExists()
         shot("flow_3_home_with_cafe")
+        // the person gives the monthly amount -> every category now shows "remaining X of Y"
+        rule.onNodeWithTag("set-amount").performClick(); settle()
+        rule.onNodeWithTag("amount-${acc[0].id}").performTextInput("8000")
+        rule.onNodeWithTag("amounts-save").performClick(); settle()
+        rule.onNodeWithText("المتبقي لك هذا الشهر").assertExists()
+        rule.onNodeWithTag("hero-remaining").assertExists()
+        shot("flow_3b_home_plan")
         assertEquals(92_500L, runBlocking { c.db.accounts().get(acc[0].id)!!.currentBalance })
         // an unknown merchant lands in the "other" list
         runBlocking { c.ingestor.ingest(RawMessage("com.google.android.apps.messaging", "AlRajhiBank", "شراء عبر نقاط البيع\nمبلغ: SAR 40.00\nبطاقة: ***12345\nلدى: ZXQ TRADING\nرقم المرجع: F2", System.currentTimeMillis(), "f2")) }

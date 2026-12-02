@@ -18,6 +18,8 @@ private val fTime = DateTimeFormatter.ofPattern("hh:mm a", ar).withZone(Periods.
 private val fMonth = DateTimeFormatter.ofPattern("MMMM yyyy", ar).withZone(Periods.ZONE)
 
 fun Long.sar(): String = Money.formatSar(this)
+/** Text for an amount input field (no currency, no trailing zeros). */
+fun Long.inputText(): String = if (this <= 0) "" else Money.toBigDecimal(this).stripTrailingZeros().toPlainString()
 fun Long.dateText(): String = fDate.format(Instant.ofEpochMilli(this))
 fun Long.shortDate(): String = fShort.format(Instant.ofEpochMilli(this))
 fun Long.timeText(): String = fTime.format(Instant.ofEpochMilli(this))

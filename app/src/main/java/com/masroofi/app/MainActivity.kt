@@ -53,6 +53,11 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         if (stoppedAt > 0 && pin.lockEnabled && System.currentTimeMillis() - stoppedAt >= pin.lockTimeoutSeconds * 1000L) lockedState = true
         stoppedAt = 0
+        // if the user already granted notification access but Android has not (re)bound the listener, ask it to reconnect
+        runCatching {
+            if (androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName))
+                android.service.notification.NotificationListenerService.requestRebind(android.content.ComponentName(this, com.masroofi.app.notification.MasroofiNotificationListener::class.java))
+        }
     }
 
     private fun applySecureFlag() {

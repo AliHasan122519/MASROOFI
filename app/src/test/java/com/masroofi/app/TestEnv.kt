@@ -20,11 +20,11 @@ class TestEnv(val db: AppDatabase) {
     val ledger = LedgerRepository(db, clock)
     val classifier = CategoryClassifier(db)
     val templates = TemplateRepository(db)
-    val alerts = AlertCenter(db, settings, null, clock)
+    val budget = BudgetService(db, settings, clock)
+    val alerts = AlertCenter(db, settings, null, clock, budget)
     val ingestor = NotificationIngestor(db, ledger, templates, NoopCipher, classifier, alerts, settings, clock)
     val reconciliation = ReconciliationService(db, ledger, clock)
     val reports = ReportsRepository(db, clock)
-    val assistant = FinancialAssistant(db, reports, clock)
     var userId = 0L
     private var seq = 0
 

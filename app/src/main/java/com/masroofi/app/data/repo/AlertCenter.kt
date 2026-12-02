@@ -13,7 +13,8 @@ class AlertCenter(
     private val db: AppDatabase,
     private val settings: SettingsRepository,
     private val notifier: SystemNotifier? = null,
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val budget: BudgetService? = null
 ) {
     suspend fun alert(type: NotificationType, title: String, body: String, dedupeKey: String?, txId: Long? = null, capturedId: Long? = null) {
         if (!settings.alertEnabled(type)) return
@@ -48,26 +49,28 @@ class AlertCenter(
         }
     }
 
-    /** 70% / 90% / 100% thresholds, once per level per period. */
+    /**
+     * Warns when the automatic monthly plan is nearly used up: the category the purchase belongs to (90% / 100%) and the whole
+     * month (70% / 90% / 100%). One alert per level per month (de-duplicated by key). Silent while there is no plan yet.
+     */
     suspend fun checkBudgets(tx: TransactionEntity?) {
-        val now = clock()
-        for (b in db.planning().activeBudgets()) {
-            if (b.categoryId != null && tx != null && tx.categoryId != b.categoryId) continue
-            val range = Periods.of(b.period, now)
-            val spent = db.transactions().netSpend(b.categoryId, range.from, range.to).coerceAtLeast(0)
-            val pct = if (b.limitAmount > 0) (spent * 100 / b.limitAmount).toInt() else 0
-            val level = when { pct >= 100 -> 100; pct >= 90 -> 90; pct >= 70 -> 70; else -> 0 }
-            val sameKey = b.lastAlertKey == range.key
-            val last = if (sameKey) b.lastAlertLevel else 0
-            if (level > last) {
-                val cat = b.categoryId?.let { db.categories().get(it)?.name } ?: "الميزانية الكلية"
-                val type = when (level) { 100 -> NotificationType.BUDGET_100; 90 -> NotificationType.BUDGET_90; else -> NotificationType.BUDGET_70 }
-                val title = if (level >= 100) "تجاوزت ميزانية $cat" else "اقتربت من نفاد ميزانية $cat"
-                alert(type, title, "استهلكت ${pct}% (${Money.formatSar(spent)} من ${Money.formatSar(b.limitAmount)})", "budget-${b.id}-${range.key}-$level")
-                db.planning().updateBudget(b.copy(lastAlertLevel = level, lastAlertKey = range.key))
-            } else if (!sameKey) {
-                db.planning().updateBudget(b.copy(lastAlertLevel = 0, lastAlertKey = range.key))
-            }
+        val plan = budget?.compute(clock()) ?: return
+        val month = Periods.month(clock()).key
+        fun level(pct: Int, steps: List<Int>) = steps.lastOrNull { pct >= it } ?: 0
+        fun type(l: Int) = when (l) { 100 -> NotificationType.BUDGET_100; 90 -> NotificationType.BUDGET_90; else -> NotificationType.BUDGET_70 }
+
+        val line = tx?.categoryId?.let { id -> plan.lines.firstOrNull { it.categoryId == id } }
+        if (line != null && line.limit > 0) {
+            val l = level(line.pct, listOf(90, 100))
+            if (l > 0) alert(
+                type(l), if (l >= 100) "تجاوزت حد ${line.name}" else "اقتربت من حد ${line.name}",
+                "صرفت ${Money.formatSar(line.spent)} من ${Money.formatSar(line.limit)} (${line.pct}%)", "plan-${line.categoryId}-$month-$l"
+            )
         }
+        val all = level(plan.pct, listOf(70, 90, 100))
+        if (all > 0) alert(
+            type(all), if (all >= 100) "تجاوزت ميزانية الشهر" else "اقتربت من نفاد ميزانية الشهر",
+            "صرفت ${Money.formatSar(plan.spentTotal)} من ${Money.formatSar(plan.spendable)} (${plan.pct}%)", "plan-all-$month-$all"
+        )
     }
 }

@@ -225,9 +225,9 @@ fun BarGroupChart(labels: List<String>, series: List<ChartSeries>, modifier: Mod
 }
 
 @Composable
-fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, height: Int = 10) {
+fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, height: Int = 10, track: Color = MaterialTheme.colorScheme.surfaceVariant) {
     val f by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(600), label = "pb")
-    Box(modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+    Box(modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(50)).background(track)) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(f).clip(RoundedCornerShape(50)).background(color))
     }
 }

@@ -58,6 +58,7 @@ fun AddAccountScreen(vm: AppViewModel, nav: NavController, firstRun: Boolean = f
     var name by remember { mutableStateOf("") }
     var digits by remember { mutableStateOf("") }
     var balance by remember { mutableStateOf("") }
+    var monthly by remember { mutableStateOf("") }
     var submitted by remember { mutableStateOf(false) }
 
     val isCash = type == AccountType.CASH
@@ -69,6 +70,8 @@ fun AddAccountScreen(vm: AppViewModel, nav: NavController, firstRun: Boolean = f
         else -> null
     }
     val balErr = if (balance.isNotBlank() && opening == null) "مبلغ غير صحيح" else null
+    val monthlyAmount = parseAmountInput(monthly)
+    val monthlyErr = if (monthly.isNotBlank() && (monthlyAmount == null || monthlyAmount < 0)) "مبلغ غير صحيح" else null
 
     ScreenScaffold("إضافة بطاقة", onBack = if (firstRun) null else ({ nav.popBackStack() })) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -84,13 +87,15 @@ fun AddAccountScreen(vm: AppViewModel, nav: NavController, firstRun: Boolean = f
             )
             DropdownField("نوع البطاقة", AccountType.entries, type, { it.arabic }, { type = it })
             OutlinedTextField(name, { name = it.take(40) }, label = { Text("اسم للبطاقة (اختياري)") }, placeholder = { Text(bank.name + if (digits.length >= 4) " ••••$digits" else "") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small)
+            AmountField(monthly, { monthly = it }, "المبلغ الذي يصل البطاقة شهرياً (اختياري)", Modifier.testTag("monthly"), error = monthlyErr)
+            Text("مثل الراتب أو المخصص الشهري. يوزّعه التطبيق على التصنيفات ويخبرك كم تصرف في كل تصنيف وكم تدّخر.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             AmountField(balance, { balance = it }, "الرصيد الحالي (اختياري)", allowNegative = type == AccountType.CREDIT_CARD, error = balErr)
             Text("إن تركت الرصيد فارغاً فسيأخذه التطبيق تلقائياً من أول إشعار يذكر الرصيد، ولن يُحتسب شيء بالتخمين.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(
                 onClick = {
                     submitted = true
                     val digitsOk = isCash || digits.length in 4..5
-                    if (digitsOk && balErr == null) {
+                    if (digitsOk && balErr == null && monthlyErr == null) {
                         val unknown = opening == null
                         val tail = digits.takeIf { !isCash && it.length in 4..5 }
                         vm.addAccount(
@@ -99,7 +104,10 @@ fun AddAccountScreen(vm: AppViewModel, nav: NavController, firstRun: Boolean = f
                                 openingBalance = opening ?: 0L, colorArgb = bank.colorArgb, includeInTotal = true, isSavings = type == AccountType.SAVINGS,
                                 cardLast4s = listOfNotNull(tail)
                             ), balanceUnknown = unknown
-                        ) { if (firstRun) onDone() else nav.popBackStack() }
+                        ) { id ->
+                            if (monthlyAmount != null && monthlyAmount > 0) vm.setMonthlyAmount(id, monthlyAmount)
+                            if (firstRun) onDone() else nav.popBackStack()
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxWidth().height(56.dp).testTag("save"), shape = MaterialTheme.shapes.medium
@@ -120,6 +128,8 @@ fun AccountDetailsScreen(vm: AppViewModel, nav: NavController, id: Long) {
     val cats by vm.categories.collectAsState()
     var confirmArchive by remember { mutableStateOf(false) }
     var addTail by remember { mutableStateOf(false) }
+    var editMonthly by remember { mutableStateOf(false) }
+    val st by vm.settings.collectAsState()
     var integrity by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val a = acc
@@ -132,6 +142,7 @@ fun AccountDetailsScreen(vm: AppViewModel, nav: NavController, id: Long) {
                     LabeledRow("الرصيد الافتتاحي") { MoneyText(a.openingBalance, sizeSp = 14) }
                     LabeledRow("إجمالي الإيداعات") { MoneyText(a.totalDeposits, sizeSp = 14, color = Palette.Income) }
                     LabeledRow("إجمالي الخصومات") { MoneyText(a.totalDebits, sizeSp = 14, color = Palette.Expense) }
+                    LabeledRow("المبلغ الشهري للميزانية") { TextButton(onClick = { editMonthly = true }, modifier = Modifier.testTag("edit-monthly")) { val m = st[com.masroofi.app.data.repo.SettingKeys.monthlyAmount(a.id)]?.toLongOrNull() ?: 0L; Text(if (m > 0) m.sar() else "حدّده") } }
                     LabeledText("آخر تحديث", a.lastUpdatedAt.dateTimeText())
                     a.creditLimit?.let { lim -> LabeledRow("الحد الائتماني") { MoneyText(lim, sizeSp = 14) } }
                     LabeledText("أرقام البطاقات المعروفة", (listOfNotNull(a.last4) + cards.map { it.last4 }).distinct().let { l -> if (l.isEmpty()) "لا يوجد" else l.joinToString("، ") { "•••• $it" } })
@@ -165,6 +176,7 @@ fun AccountDetailsScreen(vm: AppViewModel, nav: NavController, id: Long) {
             }
         }
     }
+    if (editMonthly) MonthlyAmountsDialog(vm, onDismiss = { editMonthly = false })
     if (confirmArchive && a != null) ConfirmDialog("أرشفة الحساب", "سيُخفى «${a.name}» من القوائم والإجمالي مع بقاء عملياته محفوظة. هل تريد المتابعة؟", "أرشفة", { vm.archiveAccount(a.id); nav.popBackStack() }, { confirmArchive = false }, danger = true)
     if (addTail && a != null) {
         var tail by remember { mutableStateOf("") }

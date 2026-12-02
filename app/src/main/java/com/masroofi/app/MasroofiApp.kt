@@ -22,11 +22,11 @@ class AppContainer(val context: Context, val db: AppDatabase = AppDatabase.creat
     val classifier = CategoryClassifier(db)
     val templates = TemplateRepository(db)
     private val notifier = AndroidSystemNotifier(context)
-    val alerts = AlertCenter(db, settings, notifier)
+    val budget = BudgetService(db, settings)
+    val alerts = AlertCenter(db, settings, notifier, budget = budget)
     val ingestor = NotificationIngestor(db, ledger, templates, cipher, classifier, alerts, settings)
     val reconciliation = ReconciliationService(db, ledger)
     val reports = ReportsRepository(db)
-    val assistant = FinancialAssistant(db, reports)
     val reportBuilder = com.masroofi.app.export.ReportBuilder(db, reports)
     val exporter = com.masroofi.app.export.Exporter(context)
     val backup = com.masroofi.app.backup.BackupService(context, db)
@@ -46,7 +46,7 @@ class MasroofiApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.scope.launch { container.initialize() }
-        Scheduler.scheduleAll(this)
+        Scheduler.cancelLegacyPeriodic(this)
     }
 }
 

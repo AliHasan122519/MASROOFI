@@ -263,16 +263,4 @@ class LedgerIngestTest {
         val (_, diag) = runBlocking { env.reconciliation.diagnose(acc, 500_000) }
         assertEquals("MATCH", diag.single().code)
     }
-
-    @Test fun assistant_answers_from_real_data_only() {
-        val empty = runBlocking { TestEnv.inMemory().also { }.assistant.ask("كم صرفت هذا الشهر؟") }
-        assertTrue(empty.text.contains("لا توجد بيانات"))
-        env.notify(purchaseNoBalance)
-        val a = runBlocking { env.assistant.ask("كم صرفت هذا الشهر؟") }
-        assertTrue(a.text, a.text.contains("75.00"))
-        val b = runBlocking { env.assistant.ask("كم بقي في بطاقتي؟") }
-        assertTrue(b.facts.joinToString().contains("5,000.00") || b.facts.joinToString().contains("4,250.00") || b.facts.joinToString().contains("4,925.00"))
-        val c = runBlocking { env.assistant.ask("كم مجموع أرصدتي في جميع البطاقات؟") }
-        assertTrue(c.text, c.text.contains("4,925.00"))
-    }
 }
