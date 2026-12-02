@@ -8,6 +8,7 @@ object Routes {
     const val ME = "me"
 
     const val UNCATEGORIZED = "uncategorized"
+    const val AMOUNTS = "amounts"
     const val CATEGORY = "category/{id}/{from}/{to}"
     fun category(id: Long, from: Long, to: Long) = "category/$id/$from/$to"
 

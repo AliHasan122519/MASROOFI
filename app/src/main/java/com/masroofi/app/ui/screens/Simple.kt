@@ -4,6 +4,7 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -55,8 +56,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
     fun refreshAccess() { access = NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName) }
     LaunchedEffect(Unit) { refreshAccess() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refreshAccess() }
-    var editAmounts by remember { mutableStateOf(false) }
-    var editLine by remember { mutableStateOf<BudgetPlanner.Line?>(null) }
+    var editingId by remember { mutableStateOf<Long?>(null) }
     var showAll by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -88,7 +88,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
             if (accounts.isEmpty()) item {
                 SoftCard { EmptyState(Icons.Rounded.CreditCard, "أضف بطاقتك أولاً", "اكتب آخر 4 أو 5 أرقام من بطاقتك ليتعرّف التطبيق على إشعارات البنك.", "إضافة بطاقة", { nav.navigate(Routes.ADD_ACCOUNT) }) }
             } else {
-                item { PlanHero(plan, sum?.netExpense ?: 0L, sum?.txCount ?: 0, onEdit = { editAmounts = true }) }
+                item { PlanHero(plan, sum?.netExpense ?: 0L, sum?.txCount ?: 0, onEdit = { nav.navigate(Routes.AMOUNTS) }) }
                 if (!access) item {
                     SoftCard(onClick = { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, modifier = Modifier.testTag("access-card")) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -102,7 +102,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
                     }
                 }
                 if (plan == null) item {
-                    SoftCard(onClick = { editAmounts = true }, modifier = Modifier.testTag("set-amount")) {
+                    SoftCard(onClick = { nav.navigate(Routes.AMOUNTS) }, modifier = Modifier.testTag("set-amount")) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconBadge(Icons.Rounded.Payments, Palette.Gold); Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
@@ -119,7 +119,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
                             IconBadge(Icons.Rounded.HelpOutline, Palette.Warn); Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text("$uncatAll عملية غير مصنّفة", style = MaterialTheme.typography.titleSmall)
-                                Text("لم يتعرف التطبيق على جهتها. صنّفها مرة واحدة وسيتذكّر الجهة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("دقّقها التطبيق 3 مرات ولم يعرف جهتها فوضعها في «أخرى». صنّفها مرة واحدة وسيتذكّر الجهة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Icon(Icons.Rounded.ChevronLeft, null)
                         }
@@ -147,7 +147,9 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
                             shown.forEachIndexed { i, l ->
                                 val c = cats.firstOrNull { it.id == l.categoryId }
                                 PlanRow(l, c?.let { colorOf(it.colorArgb) } ?: Palette.Warn, c?.let { iconFor(it.iconKey) } ?: Icons.Rounded.Category,
-                                    onOpen = { nav.navigate(Routes.category(l.categoryId, range.from, range.to)) }, onEdit = { editLine = l })
+                                    onOpen = { nav.navigate(Routes.category(l.categoryId, range.from, range.to)) }, editing = editingId == l.categoryId,
+                                    onEdit = { editingId = if (editingId == l.categoryId) null else l.categoryId },
+                                    onSave = { v -> vm.setCategoryLimit(l.categoryId, v); editingId = null }, onAuto = { vm.setCategoryLimit(l.categoryId, null); editingId = null })
                                 if (i < shown.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
                             if (lines.size > shown.size || showAll) TextButton({ showAll = !showAll }, Modifier.fillMaxWidth().testTag("show-all")) { Text(if (showAll) "عرض الأقل" else "عرض كل التصنيفات (${lines.size})") }
@@ -184,8 +186,6 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
             }
         }
     }
-    if (editAmounts) MonthlyAmountsDialog(vm, onDismiss = { editAmounts = false })
-    editLine?.let { l -> CategoryLimitDialog(l, onDismiss = { editLine = null }, onSave = { vm.setCategoryLimit(l.categoryId, it); editLine = null }, onAuto = { vm.setCategoryLimit(l.categoryId, null); editLine = null }) }
 }
 
 /** Big card: how much of this month's plan is left. Falls back to plain "spent this month" until a monthly amount is known. */
@@ -218,9 +218,12 @@ private fun PlanHero(plan: BudgetPlanner.Plan?, spentNoPlan: Long, count: Int, o
     }
 }
 
-/** One category: "remaining X of Y" with a bar. Tap opens its operations; the pencil fixes the limit by hand. */
+/** One category: "remaining X of Y" with a bar. Tap opens its operations; the pencil fixes the limit by hand, inline. */
 @Composable
-private fun PlanRow(l: BudgetPlanner.Line, color: Color, icon: androidx.compose.ui.graphics.vector.ImageVector, onOpen: () -> Unit, onEdit: () -> Unit) {
+private fun PlanRow(
+    l: BudgetPlanner.Line, color: Color, icon: androidx.compose.ui.graphics.vector.ImageVector, onOpen: () -> Unit,
+    editing: Boolean, onEdit: () -> Unit, onSave: (Long) -> Unit, onAuto: () -> Unit
+) {
     val barColor = budgetColor(l.pct)
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("cat-${l.name}")) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable(onClick = onOpen)) {
@@ -236,11 +239,22 @@ private fun PlanRow(l: BudgetPlanner.Line, color: Color, icon: androidx.compose.
                 MoneyText(l.spent, sizeSp = 16)
                 Text("${l.pct}%", style = MaterialTheme.typography.labelSmall, color = barColor)
             }
-            IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Edit, "تعديل حد ${l.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
+            IconButton(onClick = onEdit, modifier = Modifier.size(36.dp).testTag("edit-${l.name}")) { Icon(Icons.Rounded.Edit, "تعديل حد ${l.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
         }
         Spacer(Modifier.height(8.dp))
         ProgressBar(l.pct / 100f, color = barColor, height = 8)
-        if (l.overridden) Text("حد محدد يدوياً", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (l.overridden && !editing) Text("حد محدد يدوياً", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (editing) {
+            var text by remember(l.categoryId) { mutableStateOf(l.limit.inputText()) }
+            val v = parseAmountInput(text)
+            Spacer(Modifier.height(8.dp))
+            AmountField(text, { text = it }, "الحد الشهري لـ ${l.name}", Modifier.testTag("limit-field"), error = if (text.isNotBlank() && v == null) "مبلغ غير صحيح" else null)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ v?.let(onSave) }, enabled = v != null && v >= 0, modifier = Modifier.testTag("limit-save")) { Text("حفظ") }
+                if (l.overridden) OutlinedButton(onAuto, modifier = Modifier.testTag("limit-auto")) { Text("توزيع تلقائي") }
+                TextButton(onEdit) { Text("إلغاء") }
+            }
+        }
     }
 }
 
@@ -263,48 +277,35 @@ private fun TotalRow(name: String, color: Color, icon: androidx.compose.ui.graph
 
 /** Per-card monthly money + savings share. The only setup the budget needs. */
 @Composable
-fun MonthlyAmountsDialog(vm: AppViewModel, onDismiss: () -> Unit) {
+fun MonthlyAmountsScreen(vm: AppViewModel, nav: NavController) {
     val accounts by vm.accounts.collectAsState()
     val st by vm.settings.collectAsState()
-    val money = accounts
     val texts = remember { mutableStateMapOf<Long, String>() }
     var saving by remember { mutableIntStateOf(st[SettingKeys.SAVING_PCT]?.toIntOrNull() ?: BudgetPlanner.DEFAULT_SAVING_PCT) }
-    LaunchedEffect(money.map { it.id }) { money.forEach { a -> if (a.id !in texts) texts[a.id] = (st[SettingKeys.monthlyAmount(a.id)]?.toLongOrNull() ?: 0L).inputText() } }
-    AlertDialog(
-        onDismissRequest = onDismiss, title = { Text("مبلغك الشهري") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                Text("اكتب المبلغ الذي يصل (أو تخصصه) لكل بطاقة شهرياً. يوزّعه التطبيق على التصنيفات بعد الادخار، ويراعي رصيدك الفعلي.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                money.forEach { a -> AmountField(texts[a.id] ?: "", { texts[a.id] = it }, a.name, Modifier.testTag("amount-${a.id}")) }
-                Text("الادخار الشهري", style = MaterialTheme.typography.labelLarge)
-                ChipRow(listOf(0, 10, 20, 30, 40).map { "$it%" to (it == saving) }) { saving = listOf(0, 10, 20, 30, 40)[it] }
+    accounts.forEach { a -> if (a.id !in texts) texts[a.id] = (st[SettingKeys.monthlyAmount(a.id)]?.toLongOrNull() ?: 0L).inputText() }
+    val bad = accounts.any { a -> (texts[a.id] ?: "").isNotBlank() && parseAmountInput(texts[a.id] ?: "") == null }
+    ScreenScaffold("مبلغك الشهري", onBack = { nav.popBackStack() }) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SoftCard {
+                Text("اكتب المبلغ الذي يصل (أو تخصصه) لكل بطاقة شهرياً. يقتطع التطبيق الادخار أولاً ثم يوزّع الباقي على التصنيفات، ويراعي رصيدك الفعلي حتى لا يعدك بما لا تملك.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                money.forEach { a -> vm.setMonthlyAmount(a.id, parseAmountInput(texts[a.id] ?: "") ?: 0L) }
-                vm.setSavingPct(saving); onDismiss()
-            }, modifier = Modifier.testTag("amounts-save")) { Text("حفظ") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
-    )
-}
-
-@Composable
-private fun CategoryLimitDialog(l: BudgetPlanner.Line, onDismiss: () -> Unit, onSave: (Long) -> Unit, onAuto: () -> Unit) {
-    var text by remember { mutableStateOf(l.limit.inputText()) }
-    val v = parseAmountInput(text)
-    AlertDialog(
-        onDismissRequest = onDismiss, title = { Text("حد ${l.name}") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AmountField(text, { text = it }, "الحد الشهري", error = if (text.isNotBlank() && v == null) "مبلغ غير صحيح" else null)
-                if (l.overridden) TextButton(onAuto) { Text("إعادة للتوزيع التلقائي") }
+            accounts.forEach { a ->
+                AmountField(texts[a.id] ?: "", { texts[a.id] = it }, a.name, Modifier.testTag("amount-${a.id}"),
+                    error = if ((texts[a.id] ?: "").isNotBlank() && parseAmountInput(texts[a.id] ?: "") == null) "مبلغ غير صحيح" else null)
             }
-        },
-        confirmButton = { TextButton({ v?.let(onSave) }, enabled = v != null && v >= 0) { Text("حفظ") } },
-        dismissButton = { TextButton(onDismiss) { Text("إلغاء") } }
-    )
+            Text("الادخار الشهري", style = MaterialTheme.typography.titleSmall)
+            ChipRow(listOf(0, 10, 20, 30, 40).map { "$it%" to (it == saving) }) { saving = listOf(0, 10, 20, 30, 40)[it] }
+            Text("الادخار هنا مبلغ يُترك جانباً ولا يدخل في حدود التصنيفات.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(
+                onClick = {
+                    accounts.forEach { a -> vm.setMonthlyAmount(a.id, parseAmountInput(texts[a.id] ?: "") ?: 0L) }
+                    vm.setSavingPct(saving); nav.popBackStack()
+                },
+                enabled = !bad, modifier = Modifier.fillMaxWidth().height(56.dp).testTag("amounts-save"), shape = MaterialTheme.shapes.medium
+            ) { Icon(Icons.Rounded.Check, null); Spacer(Modifier.width(8.dp)); Text("حفظ", style = MaterialTheme.typography.titleSmall) }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
 }
 
 /**
@@ -323,7 +324,7 @@ fun UncategorizedScreen(vm: AppViewModel, nav: NavController) {
                 EmptyState(Icons.Rounded.CheckCircle, "كل شيء مصنّف", "العمليات التي لا يتعرف التطبيق على جهتها ستظهر هنا لتصنّفها بضغطة واحدة.")
             }
         } else LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { Text("اختر تصنيفاً لكل عملية. سيتذكّر التطبيق الجهة ويصنّف عملياتها القادمة والمشابهة تلقائياً.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item { Text("هذه العمليات وُضعت في «أخرى» بعد أن دقّقها التطبيق 3 مرات ولم يتعرف عليها. اختر تصنيفاً لكل عملية: سيتذكّر الجهة ويصنّف عملياتها القادمة والمشابهة تلقائياً، ويعيد فحص البقية.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(list, key = { it.id }) { tx ->
                 SoftCard(modifier = Modifier.testTag("uncat-${tx.id}")) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -335,7 +336,7 @@ fun UncategorizedScreen(vm: AppViewModel, nav: NavController) {
                     }
                     Spacer(Modifier.height(10.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        cats.forEach { c ->
+                        cats.filter { it.name != com.masroofi.app.data.repo.DefaultCategories.OTHER }.forEach { c ->
                             AssistChip(onClick = { vm.setCategory(tx, c.id) }, label = { Text(c.name) }, leadingIcon = { Icon(iconFor(c.iconKey), null, tint = colorOf(c.colorArgb), modifier = Modifier.size(18.dp)) }, modifier = Modifier.testTag("pick-${tx.id}-${c.name}"))
                         }
                     }

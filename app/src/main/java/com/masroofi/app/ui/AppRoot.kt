@@ -98,6 +98,7 @@ private fun MainNav(vm: AppViewModel, onSecureChanged: () -> Unit) {
             composable(Routes.REPORTS) { ReportsScreen(vm, nav, onBack = { nav.popBackStack() }) }
             composable(Routes.ME) { MeScreen(vm, nav) }
             composable(Routes.UNCATEGORIZED) { UncategorizedScreen(vm, nav) }
+            composable(Routes.AMOUNTS) { MonthlyAmountsScreen(vm, nav) }
             composable(Routes.CATEGORY, listOf(navArgument("id") { type = NavType.LongType }, navArgument("from") { type = NavType.LongType }, navArgument("to") { type = NavType.LongType })) {
                 val id = it.arguments!!.getLong("id")
                 val cats by vm.categories.collectAsState()

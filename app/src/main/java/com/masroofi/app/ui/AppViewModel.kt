@@ -52,10 +52,10 @@ class AppViewModel @JvmOverloads constructor(app: Application, container: AppCon
     private val month = flow { while (true) { emit(Periods.month(System.currentTimeMillis())); kotlinx.coroutines.delay(3_600_000L) } }.distinctUntilChanged()
     private val planInputs = combine(c.settings.all, db.accounts().observeActive(), db.planning().observeBudgets(), db.categories().observeAll()) { _, _, _, _ -> }
     /** Month spending totals (also when no plan exists yet). Only active while the screen is visible, so it costs no battery in the background. */
-    val monthSummary: StateFlow<PeriodSummary?> = month.flatMapLatest { r -> db.transactions().observeLite(r.from, r.to).map { c.reports.summary(r) } }
+    val monthSummary: StateFlow<PeriodSummary?> = month.flatMapLatest { r -> db.transactions().observeLite(r.from, r.to).map { c.reports.summary(r) }.flowOn(kotlinx.coroutines.Dispatchers.Default) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val plan: StateFlow<com.masroofi.app.domain.budget.BudgetPlanner.Plan?> = month.flatMapLatest { r ->
-        combine(db.transactions().observeLite(r.from, r.to), planInputs) { _, _ -> }.mapLatest { c.budget.compute() }
+        combine(db.transactions().observeLite(r.from, r.to), planInputs) { _, _ -> }.mapLatest { runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { c.budget.compute() } }.getOrNull() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     fun monthRange() = Periods.month(System.currentTimeMillis())
 
@@ -89,7 +89,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, container: AppCon
         f.status?.let { where += "status = ?"; args += it.name }
         f.direction?.let { where += "direction = ?"; args += it.name }
         f.treatment?.let { where += "treatment = ?"; args += it.name }
-        if (f.uncategorized) where += "(categoryId IS NULL AND treatment = 'EXPENSE')"
+        if (f.uncategorized) where += "($UNFILED AND treatment = 'EXPENSE')"
         if (f.countedOnly || f.uncategorized) where += "(status = 'POSTED' AND reversedById IS NULL AND kind != 'REVERSAL')"
         val sql = "SELECT * FROM transactions" + (if (where.isEmpty()) "" else " WHERE " + where.joinToString(" AND ")) + " ORDER BY occurredAt DESC, id DESC LIMIT 1000"
         return androidx.sqlite.db.SimpleSQLiteQuery(sql, args.toTypedArray())
@@ -129,7 +129,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, container: AppCon
     fun transfer(from: Long, to: Long, amount: Long, at: Long, note: String?, onDone: () -> Unit) = launch { c.ledger.createOwnTransfer(from, to, amount, at, note); onDone() }
     fun setCategory(tx: TransactionEntity, categoryId: Long?) = launch {
         db.transactions().setCategory(tx.id, categoryId)
-        if (categoryId != null) c.classifier.learn(tx.merchant, categoryId)
+        if (categoryId != null) c.classifier.learn(tx.merchant, categoryId)       // «أخرى» itself is never learned
     }
     fun setNote(txId: Long, note: String) = launch { db.transactions().setNote(txId, note.ifBlank { null }) }
     fun reverse(txId: Long, reason: String?) = launch { c.ledger.reverse(txId, reason) }

@@ -128,7 +128,6 @@ fun AccountDetailsScreen(vm: AppViewModel, nav: NavController, id: Long) {
     val cats by vm.categories.collectAsState()
     var confirmArchive by remember { mutableStateOf(false) }
     var addTail by remember { mutableStateOf(false) }
-    var editMonthly by remember { mutableStateOf(false) }
     val st by vm.settings.collectAsState()
     var integrity by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -142,7 +141,7 @@ fun AccountDetailsScreen(vm: AppViewModel, nav: NavController, id: Long) {
                     LabeledRow("الرصيد الافتتاحي") { MoneyText(a.openingBalance, sizeSp = 14) }
                     LabeledRow("إجمالي الإيداعات") { MoneyText(a.totalDeposits, sizeSp = 14, color = Palette.Income) }
                     LabeledRow("إجمالي الخصومات") { MoneyText(a.totalDebits, sizeSp = 14, color = Palette.Expense) }
-                    LabeledRow("المبلغ الشهري للميزانية") { TextButton(onClick = { editMonthly = true }, modifier = Modifier.testTag("edit-monthly")) { val m = st[com.masroofi.app.data.repo.SettingKeys.monthlyAmount(a.id)]?.toLongOrNull() ?: 0L; Text(if (m > 0) m.sar() else "حدّده") } }
+                    LabeledRow("المبلغ الشهري للميزانية") { TextButton(onClick = { nav.navigate(Routes.AMOUNTS) }, modifier = Modifier.testTag("edit-monthly")) { val m = st[com.masroofi.app.data.repo.SettingKeys.monthlyAmount(a.id)]?.toLongOrNull() ?: 0L; Text(if (m > 0) m.sar() else "حدّده") } }
                     LabeledText("آخر تحديث", a.lastUpdatedAt.dateTimeText())
                     a.creditLimit?.let { lim -> LabeledRow("الحد الائتماني") { MoneyText(lim, sizeSp = 14) } }
                     LabeledText("أرقام البطاقات المعروفة", (listOfNotNull(a.last4) + cards.map { it.last4 }).distinct().let { l -> if (l.isEmpty()) "لا يوجد" else l.joinToString("، ") { "•••• $it" } })
@@ -176,7 +175,6 @@ fun AccountDetailsScreen(vm: AppViewModel, nav: NavController, id: Long) {
             }
         }
     }
-    if (editMonthly) MonthlyAmountsDialog(vm, onDismiss = { editMonthly = false })
     if (confirmArchive && a != null) ConfirmDialog("أرشفة الحساب", "سيُخفى «${a.name}» من القوائم والإجمالي مع بقاء عملياته محفوظة. هل تريد المتابعة؟", "أرشفة", { vm.archiveAccount(a.id); nav.popBackStack() }, { confirmArchive = false }, danger = true)
     if (addTail && a != null) {
         var tail by remember { mutableStateOf("") }

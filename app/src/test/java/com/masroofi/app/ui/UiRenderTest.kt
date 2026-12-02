@@ -105,15 +105,23 @@ class UiRenderTest {
         rule.onNodeWithTag("theme-toggle").assertExists()
     }
     @Test fun homeDark() { show("dark") { HomeScreen(vm, it) }; rule.mainClock.advanceTimeBy(1000); shot("home_dark"); rule.onNodeWithText("الحد والمتبقي لكل تصنيف").assertExists() }
-    @Test fun homeEditAmounts() {
-        show { HomeScreen(vm, it) }; rule.mainClock.advanceTimeBy(1000)
-        rule.onNodeWithTag("edit-amounts").performClick(); rule.waitForIdle()
-        shot("home_amounts_dialog")
-        rule.onNodeWithText("مبلغك الشهري").assertExists()
+    @Test fun amountsScreen() {
+        show { MonthlyAmountsScreen(vm, it) }; shot("amounts")
+        rule.onNodeWithText("الادخار الشهري").assertExists()
         rule.onNodeWithTag("amount-$rajhi").performTextClearance(); rule.onNodeWithTag("amount-$rajhi").performTextInput("2000")
-        rule.onNodeWithTag("amounts-save").performClick()
+        rule.onNodeWithTag("amounts-save").performScrollTo().performClick()
         repeat(8) { Thread.sleep(150); rule.waitForIdle() }
         assertEquals(200_000L, runBlocking { c.settings.getLong(SettingKeys.monthlyAmount(rajhi), 0) })
+    }
+    @Test fun amountsScreenDark() { show("dark") { MonthlyAmountsScreen(vm, it) }; shot("amounts_dark") }
+    @Test fun inlineCategoryLimit() {
+        show { HomeScreen(vm, it) }; rule.mainClock.advanceTimeBy(1000); shot("home_for_edit")
+        rule.onNodeWithTag("edit-البقالة").performScrollTo().performClick(); rule.waitForIdle(); shot("home_limit_editor")
+        rule.onNodeWithTag("limit-field").performTextClearance(); rule.onNodeWithTag("limit-field").performTextInput("1234")
+        rule.onNodeWithTag("limit-save").performScrollTo().performClick()
+        repeat(8) { Thread.sleep(150); rule.waitForIdle() }
+        val gid = runBlocking { c.db.categories().all().first { it.name == "البقالة" }.id }
+        assertEquals(123_400L, runBlocking { c.db.planning().activeBudgets().first { it.categoryId == gid }.limitAmount })
     }
     @Test fun uncategorized() {
         show { UncategorizedScreen(vm, it) }; shot("uncategorized")
@@ -194,7 +202,7 @@ class AppRootFlowTest {
         // the person gives the monthly amount -> every category now shows "remaining X of Y"
         rule.onNodeWithTag("set-amount").performClick(); settle()
         rule.onNodeWithTag("amount-${acc[0].id}").performTextInput("8000")
-        rule.onNodeWithTag("amounts-save").performClick(); settle()
+        rule.onNodeWithTag("amounts-save").performScrollTo().performClick(); settle()
         rule.onNodeWithText("المتبقي لك هذا الشهر").assertExists()
         rule.onNodeWithTag("hero-remaining").assertExists()
         shot("flow_3b_home_plan")

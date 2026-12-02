@@ -59,6 +59,8 @@ interface CategoryDao {
 }
 
 private const val COUNTED = "status='POSTED' AND reversedById IS NULL AND kind!='REVERSAL'"
+/** expenses nobody could place: never filed, or waiting in the «أخرى» category */
+const val UNFILED = "(categoryId IS NULL OR categoryId IN (SELECT id FROM transaction_categories WHERE name='أخرى'))"
 
 @Dao
 interface TransactionDao {
@@ -77,11 +79,13 @@ interface TransactionDao {
     @RawQuery(observedEntities = [TransactionEntity::class]) fun observeFiltered(q: SupportSQLiteQuery): Flow<List<TransactionEntity>>
 
     @Query("UPDATE transactions SET categoryId=:categoryId WHERE id=:id") suspend fun setCategory(id: Long, categoryId: Long?)
-    @Query("SELECT id, merchant FROM transactions WHERE $COUNTED AND treatment='EXPENSE' AND categoryId IS NULL AND merchant IS NOT NULL")
+    @Query("SELECT id, merchant FROM transactions WHERE $COUNTED AND treatment='EXPENSE' AND $UNFILED AND merchant IS NOT NULL")
     suspend fun uncategorizedExpenses(): List<UncategorizedRow>
-    @Query("SELECT * FROM transactions WHERE $COUNTED AND treatment='EXPENSE' AND categoryId IS NULL ORDER BY occurredAt DESC, id DESC")
+    @Query("SELECT * FROM transactions WHERE $COUNTED AND treatment='EXPENSE' AND $UNFILED ORDER BY occurredAt DESC, id DESC")
+    suspend fun unfiledExpenses(): List<TransactionEntity>
+    @Query("SELECT * FROM transactions WHERE $COUNTED AND treatment='EXPENSE' AND $UNFILED ORDER BY occurredAt DESC, id DESC")
     fun observeUncategorized(): Flow<List<TransactionEntity>>
-    @Query("SELECT COUNT(*) FROM transactions WHERE $COUNTED AND treatment='EXPENSE' AND categoryId IS NULL")
+    @Query("SELECT COUNT(*) FROM transactions WHERE $COUNTED AND treatment='EXPENSE' AND $UNFILED")
     fun observeUncategorizedCount(): Flow<Int>
     @Query("UPDATE transactions SET note=:note WHERE id=:id") suspend fun setNote(id: Long, note: String?)
     @Query("UPDATE transactions SET reversedById=:revId WHERE id=:id") suspend fun markReversed(id: Long, revId: Long)

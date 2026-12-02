@@ -33,6 +33,7 @@ class AppContainer(val context: Context, val db: AppDatabase = AppDatabase.creat
 
     suspend fun initialize() {
         classifier.seedDefaults()
+        runCatching { classifier.recheckOther() }          // another round of checks for everything waiting in «أخرى»
         templates.seedFromAssets(context)
         ingestor.processUnprocessed()
     }

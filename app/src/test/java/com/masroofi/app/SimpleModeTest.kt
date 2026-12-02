@@ -88,12 +88,12 @@ class SimpleModeTest {
         assertEquals("المطاعم", env.classifier.dictionaryCategory("KFC"))
     }
 
-    @Test fun unknown_merchant_goes_to_the_uncategorised_list_not_to_other() {
+    @Test fun unknown_merchant_lands_in_other_which_is_also_the_unrecognised_list() {
         env.account()
         env.notify(buy("ZXQ TRADING", "33.00", "1234", "W1"))
         env.notify(buy("STARBUCKS", "12.00", "1234", "W2"))
         val list = runBlocking { env.db.transactions().observeUncategorized().first() }
-        assertEquals(1, list.size); assertEquals("ZXQ TRADING", list[0].merchant); assertNull(list[0].categoryId)
+        assertEquals(1, list.size); assertEquals("ZXQ TRADING", list[0].merchant); assertEquals(DefaultCategories.OTHER, catName(list[0].categoryId))
         assertEquals(1, runBlocking { env.db.transactions().observeUncategorizedCount().first() })
         assertEquals("المقاهي", catName(txs()[1].categoryId))
     }
@@ -111,13 +111,13 @@ class SimpleModeTest {
         assertEquals(0, runBlocking { env.db.transactions().observeUncategorizedCount().first() })
     }
 
-    @Test fun bank_facts_file_fees_cash_and_bills_but_unknown_transfers_stay_unfiled() {
+    @Test fun bank_facts_file_fees_cash_and_bills_and_unknown_transfers_wait_in_other() {
         env.account()
         env.notify("سحب نقدي من الصراف الآلي بمبلغ 200.00 SAR بطاقة مدى *1234 رقم المرجع: C1")
         assertEquals(DefaultCategories.CASH, catName(txs().single().categoryId))
         assertEquals(DefaultCategories.FEES, catName(runBlocking { env.classifier.classify(null, TxKind.FEE) }))
         assertEquals(DefaultCategories.BILLS, catName(runBlocking { env.classifier.classify("شركة مجهولة", TxKind.BILL_PAYMENT) }))
-        assertNull(runBlocking { env.classifier.classify("شخص", TxKind.OUTGOING_TRANSFER) })
+        assertEquals(DefaultCategories.OTHER, catName(runBlocking { env.classifier.classify("شخص", TxKind.OUTGOING_TRANSFER) }))   // nobody could place it -> «أخرى»
         assertNull(runBlocking { env.classifier.classify("راتب", TxKind.SALARY) })                  // income is never an expense category
     }
 
@@ -127,7 +127,7 @@ class SimpleModeTest {
         env.notify(buy("STARBUCKS", "22.00", "1234", "Y3")); env.notify(buy("ZXQ TRADING", "8.25", "1234", "Y4"))
         val s = runBlocking { env.reports.summary(Periods.month(env.now.get())) }
         val byName = s.byCategory.associate { (catName(it.categoryId) ?: "غير مصنّفة") to it.total }
-        assertEquals(5_025L, byName["المطاعم"]); assertEquals(2_200L, byName["المقاهي"]); assertEquals(825L, byName["غير مصنّفة"])
+        assertEquals(5_025L, byName["المطاعم"]); assertEquals(2_200L, byName["المقاهي"]); assertEquals(825L, byName[DefaultCategories.OTHER])
         assertEquals(s.grossExpense, s.byCategory.sumOf { it.total }); assertEquals(8_050L, s.grossExpense)
         assertEquals(2, s.byCategory.first { catName(it.categoryId) == "المطاعم" }.count)
     }
@@ -159,5 +159,61 @@ class SimpleModeTest {
         runBlocking { env.settings.putBool(SettingKeys.baselinePending(a), true); env.ledger.adoptBaseline(a, 123_400); env.settings.putBool(SettingKeys.baselinePending(a), false) }
         assertEquals(123_400, env.balance(a))
         assertTrue(runBlocking { env.ledger.verifyIntegrity() }.isEmpty())
+    }
+
+    // ------------------------------------------------------------------ the three checks before «أخرى»
+    private fun detailed(m: String?, ctx: String? = null, kind: TxKind = TxKind.POS_PURCHASE) = runBlocking { env.classifier.classifyDetailed(m, kind, ctx) }
+
+    @Test fun check_1_merchant_as_printed() {
+        val r = detailed("KFC"); assertEquals(1, r.attempt); assertEquals("المطاعم", catName(r.categoryId)); assertFalse(r.fallbackToOther)
+    }
+
+    @Test fun check_2_finds_the_merchant_elsewhere_in_the_message() {
+        // the extracted merchant is just a branch code, but the message itself names the place
+        val r = detailed("فرع 12", "شراء عبر نقاط البيع لدى فرع 12 - HERFY الرياض بطاقة مدى")
+        assertEquals(2, r.attempt); assertEquals("المطاعم", catName(r.categoryId))
+    }
+
+    @Test fun check_2_ignores_payment_method_noise_and_ambiguity() {
+        // "STC Pay" is a payment method here, not the telecom bill
+        val a = detailed("ZXQ TRADING", "شراء عبر STC Pay لدى ZXQ TRADING"); assertTrue(a.fallbackToOther); assertEquals(DefaultCategories.OTHER, catName(a.categoryId))
+        // two different categories named in one message: refuse to guess
+        val b = detailed("فرع 9", "KFC و STARBUCKS"); assertTrue(b.fallbackToOther)
+    }
+
+    @Test fun check_3_forgives_a_typo_in_a_known_merchant() {
+        val r = detailed("STARBUKS COFFE"); assertEquals("المقاهي", catName(r.categoryId))        // 1 letter off a dictionary word
+        val r2 = detailed("MCDONALDS"); assertEquals("المطاعم", catName(r2.categoryId))
+        val r3 = detailed("PANDAA HYPER"); assertEquals("البقالة", catName(r3.categoryId))
+    }
+
+    @Test fun check_3_matches_a_learned_merchant_with_a_branch_suffix() {
+        val health = runBlocking { env.db.categories().all() }.first { it.name == "الصحة" }
+        runBlocking { env.classifier.learn("ZXQ TRADING", health.id) }
+        val r = detailed("ZXQ TRADING JEDDAH BRANCH 4"); assertEquals(3, r.attempt); assertEquals(health.id, r.categoryId)
+    }
+
+    @Test fun nothing_matches_after_three_checks_goes_to_other_and_income_never_does() {
+        val r = detailed("QWRTYP LLC", "شراء لدى QWRTYP LLC"); assertTrue(r.fallbackToOther); assertEquals(3, r.attempt); assertEquals(DefaultCategories.OTHER, catName(r.categoryId))
+        assertNull(detailed("شركة", null, TxKind.SALARY).categoryId)
+    }
+
+    @Test fun other_is_checked_again_later_and_operations_leave_it_when_the_app_can_place_them() {
+        env.account()
+        env.notify(buy("ZXQ TRADING", "33.00", "1234", "R1")); env.notify(buy("ZXQ TRADING", "7.00", "1234", "R2"))
+        assertEquals(2, runBlocking { env.db.transactions().observeUncategorizedCount().first() })
+        val health = runBlocking { env.db.categories().all() }.first { it.name == "الصحة" }
+        runBlocking { env.classifier.learn("ZXQ TRADING", health.id) }                         // the person teaches one merchant...
+        assertEquals(0, runBlocking { env.db.transactions().observeUncategorizedCount().first() })
+        txs().forEach { assertEquals(health.id, it.categoryId) }
+        assertEquals(0, runBlocking { env.classifier.recheckOther() })                          // nothing left to move: idempotent
+    }
+
+    @Test fun legacy_unfiled_rows_are_moved_into_other_on_recheck() {
+        env.account()
+        env.notify(buy("QWRTYP LLC", "10.00", "1234", "L1"))
+        val t = txs().single(); runBlocking { env.db.transactions().setCategory(t.id, null) }
+        runBlocking { env.classifier.recheckOther() }
+        assertEquals(DefaultCategories.OTHER, catName(txs().single().categoryId))
     }
 }

@@ -177,7 +177,7 @@ class NotificationIngestor(
                     ledger.adoptBaseline(acc.id, parsed.balanceAfterHalalas - direction.sign * parsed.amountHalalas!!)
                     settings.putBool(SettingKeys.baselinePending(acc.id), false)
                 }
-                val categoryId = classifier.classify(parsed.merchant, kind)
+                val categoryId = classifier.classify(parsed.merchant, kind, raw.fullText)
                 val title = parsed.merchant ?: kind.arabic
                 val status = when (v.effect) { Effect.APPLY -> TxStatus.POSTED; Effect.PENDING_RECORD -> TxStatus.PENDING; else -> TxStatus.REJECTED }
                 val res = ledger.postInTransaction(
@@ -261,7 +261,7 @@ class NotificationIngestor(
             val kind = s.kind?.let { TxKind.valueOf(it) } ?: throw LedgerException("نوع غير معروف")
             val dir = s.direction?.let { TxDirection.valueOf(it) } ?: kind.direction ?: throw LedgerException("اتجاه غير معروف")
             if (kind == TxKind.REVERSAL) throw LedgerException("العمليات العكسية تُعالج يدوياً بعكس العملية الأصلية")
-            val categoryId = classifier.classify(s.merchant, kind)
+            val categoryId = classifier.classify(s.merchant, kind, decryptedText(cap))
             val bank = s.bankCode
             if (settings.getBool(SettingKeys.baselinePending(accountId), false) && s.balanceAfter != null && s.status != ParsedStatus.PENDING.name) {
                 ledger.adoptBaseline(accountId, s.balanceAfter - dir.sign * amount)

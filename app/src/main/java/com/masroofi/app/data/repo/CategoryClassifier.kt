@@ -79,18 +79,30 @@ object DefaultCategories {
 }
 
 /**
- * Categorisation rules, strictly in this order:
- *  1. the user's own choice for this merchant (learned),
- *  2. a built-in Saudi merchant dictionary (restaurants, cafés, groceries, fuel, …),
- *  3. what the bank said the operation was (bill payment, fee, cash withdrawal),
- *  4. otherwise **null** — the operation goes to the "غير مصنّفة" list instead of being silently dumped in "other".
+ * Categorisation: an operation is checked up to **three times**, each time more thoroughly, and only when all three fail does it
+ * go to the «أخرى» category (which doubles as the "not recognised" list the person can clear with one tap):
+ *  1. the merchant as printed: the user's own learned rule → the built-in Saudi merchant dictionary → what the bank said it was
+ *     (bill payment, fee, cash withdrawal);
+ *  2. the whole notification text (not just the extracted merchant): learned merchants and dictionary words found anywhere in the
+ *     message, after removing payment-method noise ("mada", "Apple Pay", card brands…); only an unambiguous hit counts;
+ *  3. forgiving matching: a one-letter typo / spelling variant of a dictionary word, or a learned merchant that is a prefix/variant
+ *     of this merchant (branch names, city suffixes); again only an unambiguous hit counts.
+ * Income is never given an expense category. «أخرى» is re-checked later too ([recheckOther]) whenever the person teaches the app
+ * a merchant and on every start, so operations leave it as soon as the app can place them.
  */
 class CategoryClassifier(private val db: AppDatabase) {
     private val dao get() = db.categories()
 
+    data class Result(val categoryId: Long?, val attempt: Int, val fallbackToOther: Boolean)
+
     private val normalizedKeywords: List<Pair<String, List<String>>> by lazy {
         DefaultCategories.list.map { d -> d.name to d.keywords.map { ArabicText.normalizeMerchant(it) }.filter { it.isNotEmpty() }.distinct() }
     }
+    /** single-word dictionary entries (>=5 letters) for typo-tolerant matching */
+    private val singleWords: List<Pair<String, String>> by lazy {
+        normalizedKeywords.flatMap { (cat, kws) -> kws.filter { ' ' !in it && it.length >= 5 }.map { it to cat } }
+    }
+    private val noise = Regex("\\b(stc pay|apple pay|google pay|samsung pay|mada|visa|mastercard|master card|بطاقه|مدي|مدى|فيزا|ماستر كارد|ماستركارد|ماستر|شراء|مشتريات|عبر|نقاط البيع|pos|sar|ريال|رصيد|مبلغ|لدي|لدى|من|الي|بطاقة|رقم|المرجع|الرصيد|عملية|تمت|تم|بنك|مصرف)\\b")
 
     /** Inserts every default category that is missing (safe to call on every start). */
     suspend fun seedDefaults() {
@@ -113,34 +125,100 @@ class CategoryClassifier(private val db: AppDatabase) {
         return null
     }
 
-    suspend fun classify(merchant: String?, kind: TxKind): Long? {
+    /** Every dictionary category that appears in [text]; one element = unambiguous. */
+    private fun dictionaryHits(text: String): Set<String> {
+        val key = ArabicText.normalizeMerchant(text)
+        if (key.isEmpty()) return emptySet()
+        val padded = " $key "
+        return normalizedKeywords.filter { (_, kws) -> kws.any { k -> padded.contains(" $k ") || (k.length >= 5 && key.contains(k)) } }.map { it.first }.toSet()
+    }
+
+    private fun levenshteinAtMost1(a: String, b: String): Boolean {
+        if (a == b) return true
+        if (kotlin.math.abs(a.length - b.length) > 1) return false
+        var i = 0
+        while (i < a.length && i < b.length && a[i] == b[i]) i++
+        return when {
+            a.length == b.length -> a.substring(i + 1) == b.substring(i + 1)
+            a.length > b.length -> a.substring(i + 1) == b.substring(i)
+            else -> a.substring(i) == b.substring(i + 1)
+        }
+    }
+
+    suspend fun classify(merchant: String?, kind: TxKind, context: String? = null): Long? = classifyDetailed(merchant, kind, context).categoryId
+
+    /**
+     * Runs the (up to) three checks and reports which one decided. [context] is the whole notification text when available.
+     * Returns a null category only for operations that are not expenses; an expense nobody could place gets «أخرى».
+     */
+    suspend fun classifyDetailed(merchant: String?, kind: TxKind, context: String? = null): Result {
         val isExpenseLike = kind.direction == TxDirection.DEBIT || kind == TxKind.REFUND || kind == TxKind.PURCHASE_CANCEL
-        if (!isExpenseLike) return null
+        if (!isExpenseLike) return Result(null, 0, false)
         val cats = dao.all().filter { !it.deleted }
         fun id(name: String) = cats.firstOrNull { it.name == name }?.id
         val key = ArabicText.normalizeMerchant(merchant)
+
+        // ---- check 1: the merchant as printed
         if (key.isNotEmpty()) {
-            dao.rule(key)?.let { r -> if (cats.any { it.id == r.categoryId }) return r.categoryId }
-            dictionaryCategory(merchant)?.let { name -> id(name)?.let { return it } }
+            dao.rule(key)?.let { r -> if (cats.any { it.id == r.categoryId }) return Result(r.categoryId, 1, false) }
+            dictionaryCategory(merchant)?.let { name -> id(name)?.let { return Result(it, 1, false) } }
         }
-        return when (kind) {
+        when (kind) {
             TxKind.BILL_PAYMENT -> id(DefaultCategories.BILLS)
             TxKind.FEE -> id(DefaultCategories.FEES)
             TxKind.CASH_WITHDRAWAL -> id(DefaultCategories.CASH)
             else -> null
+        }?.let { return Result(it, 1, false) }
+
+        // ---- check 2: the whole message
+        val rules = dao.allRules().filter { r -> cats.any { it.id == r.categoryId } }
+        val ctx = ArabicText.normalizeMerchant(listOfNotNull(merchant, context).joinToString(" ")).let { noise.replace(it, " ").replace(Regex("\\s+"), " ").trim() }
+        if (ctx.isNotEmpty()) {
+            val padded = " $ctx "
+            val learned = rules.filter { it.merchantKey.length >= 3 && padded.contains(" ${it.merchantKey} ") }.map { it.categoryId }.toSet()
+            if (learned.size == 1) return Result(learned.first(), 2, false)
+            if (learned.isEmpty()) dictionaryHits(ctx).singleOrNull()?.let { name -> id(name)?.let { return Result(it, 2, false) } }
         }
+
+        // ---- check 3: forgiving match on the merchant (typos, branch / city suffixes)
+        val tokens = (if (key.isNotEmpty()) key else ctx).split(' ').filter { it.length >= 4 }
+        if (tokens.isNotEmpty()) {
+            val viaRules = rules.filter { r -> r.merchantKey.length >= 4 && (key.startsWith(r.merchantKey + " ") || r.merchantKey.startsWith("$key ") || tokens.any { t -> t == r.merchantKey }) }.map { it.categoryId }.toSet()
+            if (viaRules.size == 1) return Result(viaRules.first(), 3, false)
+            val fuzzy = tokens.filter { it.length >= 5 }.flatMap { t -> singleWords.filter { (w, _) -> levenshteinAtMost1(t, w) }.map { it.second } }.toSet()
+            if (viaRules.isEmpty() && fuzzy.size == 1) id(fuzzy.first())?.let { return Result(it, 3, false) }
+        }
+
+        // ---- nothing could place it: «أخرى»
+        return Result(id(DefaultCategories.OTHER), 3, true)
     }
 
-    /** Remember the user's choice for next time and apply it to every still-uncategorised purchase from the same merchant. */
+    /**
+     * Gives every operation still waiting in «أخرى» (or never filed) another round of the three checks.
+     * Called after the person teaches the app a merchant and on every start. Returns how many left «أخرى».
+     */
+    suspend fun recheckOther(): Int {
+        val other = otherId() ?: return 0
+        var moved = 0
+        for (t in db.transactions().unfiledExpenses()) {
+            val r = classifyDetailed(t.merchant ?: t.title, t.kind, listOfNotNull(t.title, t.note).joinToString(" "))
+            val target = r.categoryId ?: continue
+            if (target != t.categoryId && target != other) { db.transactions().setCategory(t.id, target); moved++ }
+            else if (t.categoryId == null) db.transactions().setCategory(t.id, other)       // never leave an expense without a category
+        }
+        return moved
+    }
+
+    /** Remember the user's choice for next time, apply it to every operation waiting from the same merchant, then re-check the rest. */
     suspend fun learn(merchant: String?, categoryId: Long): Int {
         val key = ArabicText.normalizeMerchant(merchant)
-        if (key.isEmpty()) return 0
+        if (key.isEmpty() || categoryId == otherId()) return 0
         val old = dao.rule(key)
         dao.upsertRule(MerchantRuleEntity(id = old?.id ?: 0, merchantKey = key, categoryId = categoryId, hits = (old?.hits ?: 0) + 1))
         var n = 0
         for (t in db.transactions().uncategorizedExpenses()) {
             if (ArabicText.normalizeMerchant(t.merchant) == key) { db.transactions().setCategory(t.id, categoryId); n++ }
         }
-        return n
+        return n + recheckOther()
     }
 }
