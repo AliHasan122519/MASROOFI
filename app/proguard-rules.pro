@@ -8,3 +8,7 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+# Enums are persisted by name (Room converters, JSON in parsedJson/diagnosisJson); keep names stable.
+-keepclassmembers enum com.masroofi.app.** { *; }
+-keep class com.masroofi.app.domain.model.** { *; }
+-keep class com.masroofi.app.domain.parser.** { *; }

@@ -132,7 +132,8 @@ fun ReviewScreen(vm: AppViewModel, nav: NavController) {
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text("لا يُعدَّل أي رصيد قبل اعتمادك لكل عملية هنا. اختر الحساب الصحيح ثم اعتمد أو تجاهل.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(items, key = { it.id }) { cap ->
-                val summary by produceState<com.masroofi.app.data.repo.ParsedSummary?>(null, cap.id) { value = vm.c.ingestor.parsedOf(cap) }
+                var summary by remember(cap.id) { mutableStateOf<com.masroofi.app.data.repo.ParsedSummary?>(null) }
+                LaunchedEffect(cap.id) { summary = vm.c.ingestor.parsedOf(cap) }
                 val text = remember(cap.id) { vm.c.ingestor.decryptedText(cap) }
                 var acc by remember(accounts, cap.accountId, summary) { mutableStateOf(accounts.firstOrNull { it.id == cap.accountId } ?: accounts.firstOrNull { a -> a.bankCode == summary?.bankCode && a.last4 != null && a.last4 == (summary?.card ?: summary?.account) } ?: accounts.singleOrNull { it.bankCode == summary?.bankCode }) }
                 var show by remember { mutableStateOf(false) }

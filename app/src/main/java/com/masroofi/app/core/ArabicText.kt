@@ -16,7 +16,7 @@ object ArabicText {
                     '٫' -> '.'      // Arabic decimal separator ٫
                     '٬' -> ','      // Arabic thousands separator ٬
                     '،' -> ','      // Arabic comma ،
-                    '‎', '‏', '‪', '‫', '‬', '‭', '‮', '⁦', '⁧', '⁨', '⁩', '﻿' -> ' '
+                    '‎', '‏', '‪', '‫', '‬', '‭', '‮', '⁦', '⁧', '⁨', '⁩', '\uFEFF' -> ' '
                     else -> ch
                 }
             )
