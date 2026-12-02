@@ -209,7 +209,7 @@ private fun PlanHero(plan: BudgetPlanner.Plan?, spentNoPlan: Long, count: Int, o
             ProgressBar(plan.pct / 100f, color = if (plan.pct >= 100) Color(0xFFFF8A80) else if (plan.pct >= 85) Palette.GoldSoft else Color.White, height = 10, track = Color.White.copy(alpha = .22f))
             Spacer(Modifier.height(8.dp))
             val extra = buildList {
-                if (plan.savings > 0) add("ادخار ${plan.savings.sar()} (${plan.savingPct}%)")
+                if (plan.savings > 0) add("ادخار ${plan.savings.sar()} (\u200E${plan.savingPct}%\u200E)")
                 if (plan.available > 0) add("يومياً ${plan.dailyAllowance.sar()}")
             }.joinToString(" • ")
             if (extra.isNotEmpty()) Text(extra, color = Palette.GoldSoft, style = MaterialTheme.typography.bodyMedium)
@@ -237,7 +237,7 @@ private fun PlanRow(
             }
             Column(horizontalAlignment = Alignment.End) {
                 MoneyText(l.spent, sizeSp = 16)
-                Text("${l.pct}%", style = MaterialTheme.typography.labelSmall, color = barColor)
+                Text("\u200E${l.pct}%", style = MaterialTheme.typography.labelSmall, color = barColor)
             }
             IconButton(onClick = onEdit, modifier = Modifier.size(36.dp).testTag("edit-${l.name}")) { Icon(Icons.Rounded.Edit, "تعديل حد ${l.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
         }
@@ -265,7 +265,7 @@ private fun TotalRow(name: String, color: Color, icon: androidx.compose.ui.graph
             IconBadge(icon, color, 42); Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("$count عملية • ${(share * 100).toInt().coerceAtLeast(if (total > 0) 1 else 0)}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("$count عملية • \u200E${(share * 100).toInt().coerceAtLeast(if (total > 0) 1 else 0)}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             MoneyText(total, sizeSp = 17)
             Icon(Icons.Rounded.ChevronLeft, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -278,7 +278,7 @@ private fun TotalRow(name: String, color: Color, icon: androidx.compose.ui.graph
 /** Per-card monthly money + savings share. The only setup the budget needs. */
 @Composable
 fun MonthlyAmountsScreen(vm: AppViewModel, nav: NavController) {
-    val accounts by vm.accounts.collectAsState()
+    val accounts = vm.accounts.collectAsState().value.filter { !it.isSavings }
     val st by vm.settings.collectAsState()
     val texts = remember { mutableStateMapOf<Long, String>() }
     var saving by remember { mutableIntStateOf(st[SettingKeys.SAVING_PCT]?.toIntOrNull() ?: BudgetPlanner.DEFAULT_SAVING_PCT) }
