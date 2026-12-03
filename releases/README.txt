@@ -1,4 +1,4 @@
-SHA-256  ffdb213ee28811b3b3227e6789338a1b78c39a935a22b288a503ca40d2314e78  masroofi-1.2.1.apk
-versionCode 4 / versionName 1.2.1 — signed with a local sideload key (CN=Masroofi Local Sideload Build).
-Tested: 131 unit/UI tests incl. an end-to-end test that feeds real-format bank SMS notifications through the real
-notification-listener service into the real database. NOT tested on a physical phone or a booted emulator.
+SHA-256  35f79647384c17eaedfe83b9bbc040e1a7ffc2d23e84746bf363c9f63c891277  masroofi-1.2.2.apk
+versionCode 5 / versionName 1.2.2 — signed with a local sideload key.
+Tested: 132 tests incl. real-format notifications through the real listener, and 88 bank messages from public Saudi parser suites (56/56 amounts correct).
+NOT tested on a physical phone or a booted emulator.

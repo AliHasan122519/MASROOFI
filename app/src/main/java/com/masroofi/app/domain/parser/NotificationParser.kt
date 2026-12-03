@@ -19,7 +19,7 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
     companion object {
         val RIYADH: ZoneId = ZoneId.of("Asia/Riyadh")
         private val otp = Regex("(رمز\\s*(التحقق|الدخول|سري|التفعيل)|كلمه\\s*(المرور|السر)\\s*(المؤقته|لمره)|otp|one[- ]time|verification\\s*code|\\bcvv\\b|passcode)")
-        private val moneyWords = Regex("(sar|\\bsr\\b|ر\\.?\\s?س|ريال|﷼|usd|aed|eur|gbp|\\$|درهم|دولار|يورو|مبلغ|amount|بمبلغ|رصيد|balance)")
+        private val moneyWords = Regex("(sar|\\bsr\\b|ر\\.?\\s?س|ريال(?:\\s*سعودي)?|﷼|usd|aed|eur|gbp|\\$|درهم|دولار|يورو|مبلغ|amount|بمبلغ|رصيد|balance)")
 
         private val SAR = setOf("SAR", "SR", "ر.س", "رس", "ريال", "﷼")
     }
@@ -33,12 +33,14 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
     private val globalRules: List<GRule> = listOf(
         g("reversal", "(عكس|عكسيه|تصحيح\\s*قيد|reversal|reversed|correction|chargeback)", TxKind.REVERSAL),
         g("purchase_cancel", "(الغاء|الغي|ملغي|ملغاه|cancel+ed|cancel+ation|void(ed)?).{0,25}(شراء|عمليه|مشتريات|purchase|transaction|payment)|(شراء|عمليه|purchase).{0,25}(ملغي|ملغاه|cancel+ed|void)", TxKind.PURCHASE_CANCEL),
+        g("cashback", "(cash\\s*back|كاش\\s*باك|استرداد\\s*نقدي)", TxKind.REFUND),
         g("refund", "(استرداد|استرجاع|مردود|refund|money\\s*back|credit\\s*adjustment)", TxKind.REFUND),
         g("salary", "(ايداع\\s*(الراتب|راتب)|راتب|رواتب|salary|payroll)", TxKind.SALARY),
         g("withdraw", "(سحب|صراف|\\batm\\b|cash\\s*withdraw|withdrawal)", TxKind.CASH_WITHDRAWAL),
         g("deposit_cash", "(ايداع\\s*نقدي|cash\\s*deposit|ايداع\\s*(عبر|بواسطه)\\s*(الصراف|جهاز))", TxKind.CASH_DEPOSIT),
         g("transfer_in", "(حواله(?:\\s+[^\\s]+){0,2}\\s+(?:وارده|واردة)|حواله\\s*(وارده|واردة)|تحويل\\s*(وارد|وارده)|استلام\\s*(حواله|تحويل|مبلغ)|incoming\\s*(transfer|payment)|received\\s*(a\\s*)?(transfer|payment|from)|credited|تم\\s*ايداع|ايداع\\s*(حواله|تحويل)|وصلتك\\s*حواله|تم\\s*تحويل\\s*مبلغ\\s*الي\\s*حسابك)", TxKind.INCOMING_TRANSFER),
         g("transfer_out", "(حواله(?:\\s+[^\\s]+){0,2}\\s+(?:صادره|صادرة)|حواله\\s*(صادره|صادرة)|تحويل\\s*(صادر|صادره)|outgoing\\s*(transfer|payment)|transfer(red)?\\s*(sent|out|to)|sent\\s*(to|a\\s*transfer)|تم\\s*تحويل|ارسال\\s*(حواله|مبلغ)|حواله\\s*(الي|الى)|سداد\\s*حواله)", TxKind.OUTGOING_TRANSFER),
+        g("transfer_generic", "(transfers?\\b|حواله|تحويل)", TxKind.OUTGOING_TRANSFER),
         g("bill", "(سداد|sadad|bill\\s*payment|فاتوره\\s*رقم)", TxKind.BILL_PAYMENT),
         g("installment", "(قسط|اقساط|installment|\\bemi\\b)", TxKind.BILL_PAYMENT),
         g("deposit", "(ايداع|deposit)", TxKind.CASH_DEPOSIT),
@@ -116,8 +118,8 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
 
         // Transfer direction cues beat the first keyword ("حوالة" may be in or out).
         if (kind == TxKind.OUTGOING_TRANSFER || kind == TxKind.INCOMING_TRANSFER) {
-            val inCue = Regex(ArabicText.normalizeForMatch("(وارد|وارده|received|incoming|credited|الي\\s*حسابك|لحسابك|الى\\s*حسابك|from\\b|من\\s*:)"), RegexOption.IGNORE_CASE).containsMatchIn(norm)
-            val outCue = Regex(ArabicText.normalizeForMatch("(صادر|صادره|sent|outgoing|debited|من\\s*حسابك|من\\s*حسابكم|transfer(red)?\\s*to|الي\\s*:|الى\\s*:|to\\s*:)"), RegexOption.IGNORE_CASE).containsMatchIn(norm)
+            val inCue = Regex(ArabicText.normalizeForMatch("(وارد|وارده|received|incoming|inward|credited|الي\\s*حسابك|لحسابك|الى\\s*حسابك|from\\b|من\\s*:)"), RegexOption.IGNORE_CASE).containsMatchIn(norm)
+            val outCue = Regex(ArabicText.normalizeForMatch("(صادر|صادره|sent|outgoing|outward|debited|من\\s*حسابك|من\\s*حسابكم|transfer(red)?\\s*to|الي\\s*:|الى\\s*:|to\\s*:)"), RegexOption.IGNORE_CASE).containsMatchIn(norm)
             kind = when {
                 inCue && !outCue -> TxKind.INCOMING_TRANSFER
                 outCue && !inCue -> TxKind.OUTGOING_TRANSFER
@@ -172,7 +174,7 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
     private class AmountResult(val txnHalalas: Long?, val balanceHalalas: Long?, val currency: String?, val issues: List<Issue>)
 
     private val numberRe = Regex("(?<![\\d.,])(\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:[.,]\\d+)*)(?![\\d])")
-    private val currencyWord = "(sar|sr|ر\\.?\\s?س|ريال|﷼|usd|aed|eur|gbp|kwd|bhd|omr|qar|egp|\\$|€|£|درهم|دولار|يورو|جنيه)"
+    private val currencyWord = "(sar|sr|ر\\.?\\s?س|ريال(?:\\s*سعودي)?|﷼|usd|aed|eur|gbp|kwd|bhd|omr|qar|egp|\\$|€|£|درهم|دولار|يورو|جنيه)"
     private val curAfter = Regex("^\\s{0,2}$currencyWord", RegexOption.IGNORE_CASE)
     private val curBefore = Regex("$currencyWord\\s{0,2}\\.?\\s{0,2}:?\\s{0,2}$", RegexOption.IGNORE_CASE)
 
@@ -184,7 +186,7 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
     private fun currencyOf(raw: String): String {
         val c = raw.trim().uppercase().replace(" ", "")
         return when {
-            c in setOf("SAR", "SR", "ر.س", "رس", "ريال", "﷼", "ر.س.", "ر س") || c.startsWith("ر.س") || c.startsWith("رس") -> "SAR"
+            c in setOf("SAR", "SR", "ر.س", "رس", "ريال", "ريالسعودي", "ريالسعودى", "﷼", "ر.س.", "ر س") || c.startsWith("ر.س") || c.startsWith("رس") -> "SAR"
             c == "$" || c == "دولار" -> "USD"
             c == "€" || c == "يورو" -> "EUR"
             c == "£" -> "GBP"
