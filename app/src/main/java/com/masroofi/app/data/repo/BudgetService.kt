@@ -18,7 +18,11 @@ class BudgetService(
     private val settings: SettingsRepository,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
-    suspend fun compute(now: Long = clock()): BudgetPlanner.Plan? {
+    /**
+     * [fromBalance]: the one-page view plans with the money the person actually holds: what is on the cards now plus what was already
+     * spent this month (so "limit - spent" still adds up). Without a known balance it falls back to the income-based pool.
+     */
+    suspend fun compute(now: Long = clock(), fromBalance: Boolean = false): BudgetPlanner.Plan? {
         val accounts = db.accounts().active()
         if (accounts.isEmpty()) return null
         val range = Periods.month(now)
@@ -29,8 +33,8 @@ class BudgetService(
         // if more money than the entered amount actually arrived this month (bonus, extra transfer) the plan grows with it
         // nothing entered: estimate the usual monthly income from the past months the app has seen (average of months that had income)
         val estimate = if (entered > 0) 0L else estimatedMonthlyIncome(now)
-        val pool = maxOf(entered, income, estimate)
-        val estimated = entered == 0L && estimate > 0 && estimate >= income
+        var pool = maxOf(entered, income, estimate)
+        var estimated = entered == 0L && estimate > 0 && estimate >= income
 
         val net = lite.groupBy { it.categoryId }.mapValues { (_, l) ->
             l.filter { it.treatment == Treatment.EXPENSE }.sumOf { it.amount } - l.filter { it.treatment == Treatment.REFUND }.sumOf { it.amount }
@@ -51,6 +55,8 @@ class BudgetService(
         val money = accounts.filter { it.includeInTotal && it.id !in pending && it.type != AccountType.CREDIT_CARD }
         val balance = if (money.isEmpty()) null else money.sumOf { it.currentBalance }
 
+        if (fromBalance && balance != null && balance > 0) { pool = balance + spentTotal.coerceAtLeast(0); estimated = false }
+
         val today = Periods.today(now)
         val daysLeft = (ChronoUnit.DAYS.between(today, today.withDayOfMonth(today.lengthOfMonth())) + 1).toInt()
 
@@ -61,7 +67,7 @@ class BudgetService(
                 spentByCategory = net.filterKeys { it != null }.mapKeys { it.key!! }, spentTotal = spentTotal.coerceAtLeast(0),
                 history = history, balance = balance, daysLeft = daysLeft
             )
-        )?.copy(estimated = estimated)
+        )?.copy(estimated = estimated, balance = balance)
     }
 
     /** Average income of the last (up to) 3 finished months that had any income; 0 when the app has no such history. */

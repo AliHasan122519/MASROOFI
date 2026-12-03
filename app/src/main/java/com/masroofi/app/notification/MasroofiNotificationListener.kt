@@ -24,7 +24,7 @@ class MasroofiNotificationListener : NotificationListenerService() {
 
     /** In-memory copy of the (tiny) filter configuration so that unrelated notifications cost no database access. */
     @Volatile private var cfg: Config? = null
-    private class Config(val enabled: Boolean, val monitored: Set<String>, val known: Set<String>, val loadedAt: Long)
+    private class Config(val enabled: Boolean, val monitored: Set<String>, val known: Set<String>, val auto: Map<String, String>, val loadedAt: Long)
 
     companion object {
         private const val CONFIG_TTL_MS = 60_000L
@@ -42,10 +42,23 @@ class MasroofiNotificationListener : NotificationListenerService() {
             enabled = c.settings.getBool(SettingKeys.LISTENING_ENABLED, true),
             monitored = c.settings.monitoredPackages(),
             known = runCatching { c.templates.definitions().flatMap { it.packages }.toSet() }.getOrDefault(emptySet()),
+            auto = runCatching { discoverBankApps() }.getOrDefault(emptyMap()),
             loadedAt = now
         )
         cfg = fresh
         return fresh
+    }
+
+    /** Installed apps whose name is the name of a bank the person linked a card for: read automatically, no manual picking. */
+    private suspend fun discoverBankApps(): Map<String, String> {
+        val c = applicationContext.container
+        val banks = c.db.accounts().active().map { it.bankCode }.toSet()
+        if (banks.isEmpty()) return emptyMap()
+        val pm = packageManager
+        val apps = pm.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER), 0)
+            .associate { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+            .filterKeys { it != packageName && it !in SMS_PACKAGES }
+        return com.masroofi.app.domain.parser.BankAppMatcher.find(apps, c.templates.definitions(), banks)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -68,10 +81,12 @@ class MasroofiNotificationListener : NotificationListenerService() {
             val diag = applicationContext
             if (!cfg.enabled) { NotificationDiag.record(diag, pkg, NotificationDiag.Verdict.LISTENING_OFF); return@launch }
             val isSms = pkg in SMS_PACKAGES
-            val trusted = pkg in cfg.monitored || pkg in cfg.known
+            val trusted = pkg in cfg.monitored || pkg in cfg.known || pkg in cfg.auto
             if (!trusted && !isSms) { NotificationDiag.record(diag, pkg, NotificationDiag.Verdict.UNKNOWN_APP); return@launch }
             val c = applicationContext.container
-            val msg = RawMessage(pkg, title, body, postTime, key)
+            var msg = RawMessage(pkg, title, body, postTime, key)
+            // a bank app found by its name: put that name in front of the title so the bank is recognised even when the text never names it
+            cfg.auto[pkg]?.let { label -> if (c.templates.parser().detectTemplate(msg) == null) msg = msg.copy(title = "$label $title") }
             if (!trusted) {
                 // SMS apps carry private messages: only continue when the sender/text is recognised as a known bank.
                 if (c.templates.parser().detectBySender(msg) == null) { NotificationDiag.record(diag, pkg, NotificationDiag.Verdict.SMS_NOT_BANK); return@launch }   // the sender id must be a bank; text alone can be forged

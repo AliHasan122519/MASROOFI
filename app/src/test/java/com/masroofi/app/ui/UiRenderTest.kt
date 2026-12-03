@@ -222,8 +222,9 @@ class AppRootFlowTest {
         assertTrue(runBlocking { c.db.accounts().active() }.none { a -> listOf(a.name, a.last4 ?: "", a.bankName).any { it.contains("4111111111") } })
         rule.onNodeWithTag("linked-continue").performClick(); settle()
         // home
-        rule.onNodeWithText("إجمالي مصروفات هذا الشهر").assertExists()
-        rule.onNodeWithTag("set-amount").assertExists()      // no monthly amount yet: the app invites the person to set it
+        rule.onNodeWithTag("one-page").assertExists()          // the whole app is one page
+        rule.onNodeWithTag("balance").assertExists()
+        rule.onNodeWithTag("row-المطاعم").assertExists()
         shot("flow_2_home")
         val acc = runBlocking { c.db.accounts().active() }
         assertEquals(1, acc.size); assertEquals("1111", acc[0].last4); assertEquals(100_000L, acc[0].openingBalance)
@@ -232,22 +233,16 @@ class AppRootFlowTest {
         val r = runBlocking { c.ingestor.ingest(RawMessage("com.google.android.apps.messaging", "AlRajhiBank", "شراء عبر نقاط البيع\nمبلغ: SAR 75.00\nبطاقة: ***1111\nلدى: STARBUCKS\nرقم المرجع: F1\nالرصيد: 925.00 SAR", System.currentTimeMillis(), "f1")) }
         assertEquals(CaptureStatus.CONFIRMED, r.status)
         settle()
-        rule.onNodeWithTag("cat-المقاهي").assertExists()
+        rule.onNodeWithTag("row-المطاعم").assertExists()       // the café purchase shows under "restaurants"
         shot("flow_3_home_with_cafe")
-        // the person gives the monthly amount -> every category now shows "remaining X of Y"
-        rule.onNodeWithTag("set-amount").performClick(); settle()
-        rule.onNodeWithTag("amount-${acc[0].id}").performTextInput("8000")
-        rule.onNodeWithTag("amounts-save").performScrollTo().performClick(); settle()
-        rule.onNodeWithText("المتبقي لك هذا الشهر").assertExists()
-        rule.onNodeWithTag("hero-remaining").assertExists()
-        shot("flow_3b_home_plan")
         assertEquals(92_500L, runBlocking { c.db.accounts().get(acc[0].id)!!.currentBalance })
         // an unknown merchant lands in the "other" list
         runBlocking { c.ingestor.ingest(RawMessage("com.google.android.apps.messaging", "AlRajhiBank", "شراء عبر نقاط البيع\nمبلغ: SAR 40.00\nبطاقة: ***1111\nلدى: ZXQ TRADING\nرقم المرجع: F2", System.currentTimeMillis(), "f2")) }
         settle()
-        rule.onNodeWithTag("uncat-card").assertExists().performClick(); settle()
+        rule.onNodeWithTag("uncat-link").assertExists().performScrollTo().performClick(); settle()
         shot("flow_4_uncategorized")
         val tx = runBlocking { c.db.transactions().observeUncategorized().first() }.single()
+        rule.waitUntil(8_000) { rule.onAllNodesWithTag("pick-${tx.id}-المنزل").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("pick-${tx.id}-المنزل").performClick(); settle()
         assertEquals("المنزل", runBlocking { c.db.categories().get(c.db.transactions().get(tx.id)!!.categoryId!!)!!.name })
         rule.onNodeWithText("كل شيء مصنّف").assertExists()

@@ -66,7 +66,9 @@ object BudgetPlanner {
         val available: Long, val balanceLimited: Boolean,
         val dailyAllowance: Long, val lines: List<Line>, val personalised: Boolean,
         /** the pool is the app's estimate of the monthly income from past months (the person entered none) */
-        val estimated: Boolean = false
+        val estimated: Boolean = false,
+        /** real money on the cards (null = unknown), for the one-page view */
+        val balance: Long? = null
     ) {
         val pct get() = if (spendable > 0) (spentTotal * 100 / spendable).toInt() else if (spentTotal > 0) 100 else 0
     }

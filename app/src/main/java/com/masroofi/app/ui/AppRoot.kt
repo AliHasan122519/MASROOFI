@@ -76,7 +76,7 @@ private fun MainNav(vm: AppViewModel, onSecureChanged: () -> Unit) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    val showBar = route in tabs.map { it.route }
+    val showBar = false          // the app is one page; everything else hides behind its small menu
     com.masroofi.app.ui.screens.UpdateDialog(vm)
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -96,7 +96,7 @@ private fun MainNav(vm: AppViewModel, onSecureChanged: () -> Unit) {
         }
     ) { inner ->
         NavHost(nav, startDestination = Routes.HOME, modifier = Modifier.padding(inner).consumeWindowInsets(inner)) {
-            composable(Routes.HOME) { HomeScreen(vm, nav) }
+            composable(Routes.HOME) { OnePageScreen(vm, nav) }
             composable(Routes.TRANSACTIONS) { TransactionsScreen(vm, nav) }
             composable(Routes.CARDS) { CardsScreen(vm, nav) }
             composable(Routes.REPORTS) { ReportsScreen(vm, nav, onBack = { nav.popBackStack() }) }
