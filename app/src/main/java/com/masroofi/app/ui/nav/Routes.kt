@@ -29,6 +29,7 @@ object Routes {
     const val PRIVACY = "privacy"
     const val TEMPLATES = "templates"
     const val MONITORED = "monitored"
+    const val DIAG = "diag"
     const val ABOUT = "about"
     const val BACKUP = "backup"
 }

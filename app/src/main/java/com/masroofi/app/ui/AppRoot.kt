@@ -123,6 +123,7 @@ private fun MainNav(vm: AppViewModel, onSecureChanged: () -> Unit) {
             composable(Routes.PRIVACY) { PrivacySecurityScreen(vm, nav, onSecureChanged) }
             composable(Routes.TEMPLATES) { TemplatesScreen(vm, nav) }
             composable(Routes.MONITORED) { MonitoredAppsScreen(vm, nav) }
+            composable(Routes.DIAG) { RecentNotificationsScreen(vm, nav) }
             composable(Routes.ABOUT) { AboutScreen(nav) }
             composable(Routes.BACKUP) { BackupScreen(vm, nav) }
         }

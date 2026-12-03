@@ -1,10 +1,10 @@
 {
-  "versionCode": 12,
-  "versionName": "1.4.5",
-  "apkUrl": "masroofi-1.4.5.apk",
-  "sha256": "2fa02d4fe08d8985f0926667ec77aae892180180ccb92f02f02028a80b9e37ea",
+  "versionCode": 13,
+  "versionName": "1.4.6",
+  "apkUrl": "masroofi-1.4.6.apk",
+  "sha256": "fc9d29b1e00f9e3170c9801945895988f400fbb1c74d8bfcbc76bd253bc57c9b",
   "sizeBytes": 3219386,
   "notes": [
-    "شرح السماح بالإعدادات المقيّدة عند منع إذن الإشعارات"
+    "شاشة «آخر الإشعارات المستلمة» لمعرفة سبب عدم التقاط عملية"
   ]
 }

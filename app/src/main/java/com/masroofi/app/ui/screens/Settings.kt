@@ -98,6 +98,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavController) {
                 SwitchRow("تفعيل قراءة الإشعارات", if (!access) "يلزم منح الإذن أولاً" else null, listening && access, { vm.putBool(SettingKeys.LISTENING_ENABLED, it) }, enabled = access)
                 MenuRow(Icons.Rounded.Apps, "تطبيقات إضافية", if (monitored.isEmpty()) "تطبيقات البنوك المعروفة ورسائل SMS تُقرأ تلقائياً — أضف تطبيقاً آخر عند الحاجة" else "${monitored.size} تطبيق إضافي") { nav.navigate(Routes.MONITORED) }
                 SwitchRow("التسجيل التلقائي للعمليات المؤكدة", "إيقافه يجعل كل عملية تنتظر مراجعتك قبل تعديل الرصيد", st.bool(SettingKeys.AUTO_POST, true), { vm.putBool(SettingKeys.AUTO_POST, it) })
+                MenuRow(Icons.Rounded.Apps, "آخر الإشعارات المستلمة", "لمعرفة سبب عدم التقاط حوالة أو عملية") { nav.navigate(Routes.DIAG) }
                 MenuRow(Icons.Rounded.Science, "قوالب البنوك", "عرض/استيراد قوالب الإشعارات") { nav.navigate(Routes.TEMPLATES) }
             }
             SectionTitle("المظهر")
@@ -150,6 +151,52 @@ fun MonitoredAppsScreen(vm: AppViewModel, nav: NavController) {
                         Checkbox(a.pkg in selected, { vm.setMonitored(if (it) selected + a.pkg else selected - a.pkg) })
                         Column(Modifier.weight(1f)) { Text(a.label); Text(a.pkg, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         if (a.known) Pill("تطبيق بنك معروف", Palette.Income)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ recent notifications (why was it missed?)
+
+@Composable
+fun RecentNotificationsScreen(vm: AppViewModel, nav: NavController) {
+    val ctx = LocalContext.current
+    val st by vm.settings.collectAsState()
+    val selected = (st[SettingKeys.MONITORED_PACKAGES]?.split(",")?.filter { it.isNotBlank() } ?: emptyList()).toSet()
+    var tick by remember { mutableIntStateOf(0) }
+    val entries = remember(tick, st) { com.masroofi.app.notification.NotificationDiag.recent(ctx) }
+    val connected = remember(tick) { com.masroofi.app.notification.NotificationDiag.lastConnected(ctx) }
+    val fmt = remember { java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.ENGLISH) }
+    fun label(pkg: String) = runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+    ScreenScaffold("آخر الإشعارات المستلمة", onBack = { nav.popBackStack() }, actions = { IconButton({ tick++ }) { Icon(Icons.Rounded.Refresh, "تحديث") } }) { pad ->
+        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                SoftCard {
+                    Text("يُظهر هنا كل تطبيق أرسل إشعاراً فيه أرقام، وماذا فعل التطبيق به. لا يُحفظ نص الإشعار هنا، بل اسم التطبيق والوقت والنتيجة فقط.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    LabeledRow("آخر اتصال بخدمة الإشعارات") { Text(if (connected == 0L) "لم تتصل بعد" else fmt.format(java.util.Date(connected)), style = MaterialTheme.typography.bodySmall) }
+                    if (connected == 0L) Text("لم تتصل الخدمة بعد: فعّل إذن الوصول للإشعارات أولاً، ثم أعد تشغيل الهاتف مرة إن لم تعمل.", style = MaterialTheme.typography.bodySmall, color = Palette.Expense)
+                }
+            }
+            if (entries.isEmpty()) item { SoftCard { Text("لم يصل أي إشعار فيه أرقام بعد. أرسل لنفسك حوالة صغيرة أو انتظر عملية، ثم افتح هذه الشاشة وحدّثها.", style = MaterialTheme.typography.bodyMedium) } }
+            items(entries, key = { it.pkg }) { e ->
+                SoftCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(label(e.pkg), style = MaterialTheme.typography.titleSmall)
+                                Text(e.pkg + " · " + fmt.format(java.util.Date(e.time)) + " · ×" + e.count, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Pill(e.verdict.label, if (e.verdict == com.masroofi.app.notification.NotificationDiag.Verdict.RECORDED) Palette.Income else Palette.Expense)
+                        }
+                        if (e.verdict == com.masroofi.app.notification.NotificationDiag.Verdict.UNKNOWN_APP) {
+                            if (e.pkg in selected) Text("هذا التطبيق مراقَب الآن؛ ستُقرأ إشعاراته القادمة.", style = MaterialTheme.typography.bodySmall, color = Palette.Income)
+                            else OutlinedButton({ vm.setMonitored(selected + e.pkg) }, Modifier.fillMaxWidth().testTag("watch-" + e.pkg)) { Text("هذا تطبيق البنك: راقبه") }
+                        }
+                        if (e.verdict == com.masroofi.app.notification.NotificationDiag.Verdict.NOT_FINANCIAL) Text("وصل الإشعار لكن صيغته غير مفهومة. أرسل لي نصه (بإخفاء الأرقام الحساسة) لأضيف الصيغة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (e.verdict == com.masroofi.app.notification.NotificationDiag.Verdict.SMS_NOT_BANK) Text("اسم المرسل لا يطابق بنكاً معروفاً. أرسل لي اسم المرسل لأضيفه.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

@@ -30,7 +30,7 @@ class MasroofiNotificationListener : NotificationListenerService() {
         private const val CONFIG_TTL_MS = 60_000L
         val SMS_PACKAGES = setOf(
             "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.android.mms", "com.android.messaging",
-            "com.miui.mms", "com.oneplus.mms", "com.oppo.mms", "com.coloros.mms"
+            "com.miui.mms", "com.oneplus.mms", "com.oppo.mms", "com.coloros.mms", "com.oplus.mms"
         )
     }
 
@@ -65,22 +65,26 @@ class MasroofiNotificationListener : NotificationListenerService() {
         val postTime = sbn.postTime
         scope.launch {
             val cfg = config()
-            if (!cfg.enabled) return@launch
+            val diag = applicationContext
+            if (!cfg.enabled) { NotificationDiag.record(diag, pkg, NotificationDiag.Verdict.LISTENING_OFF); return@launch }
             val isSms = pkg in SMS_PACKAGES
             val trusted = pkg in cfg.monitored || pkg in cfg.known
-            if (!trusted && !isSms) return@launch
+            if (!trusted && !isSms) { NotificationDiag.record(diag, pkg, NotificationDiag.Verdict.UNKNOWN_APP); return@launch }
             val c = applicationContext.container
             val msg = RawMessage(pkg, title, body, postTime, key)
             if (!trusted) {
                 // SMS apps carry private messages: only continue when the sender/text is recognised as a known bank.
-                if (c.templates.parser().detectBySender(msg) == null) return@launch   // the sender id must be a bank; text alone can be forged
+                if (c.templates.parser().detectBySender(msg) == null) { NotificationDiag.record(diag, pkg, NotificationDiag.Verdict.SMS_NOT_BANK); return@launch }   // the sender id must be a bank; text alone can be forged
             }
-            runCatching { c.ingestor.ingest(msg) }
+            val r = runCatching { c.ingestor.ingest(msg) }.getOrNull()
+            val read = r?.capturedId != null
+            NotificationDiag.record(diag, pkg, if (read) NotificationDiag.Verdict.RECORDED else NotificationDiag.Verdict.NOT_FINANCIAL)
         }
     }
 
     override fun onListenerConnected() {
         cfg = null
+        NotificationDiag.connected(applicationContext)
         scope.launch { runCatching { applicationContext.container.ingestor.processUnprocessed() } }
     }
 
