@@ -1,10 +1,10 @@
 {
-  "versionCode": 13,
-  "versionName": "1.4.6",
-  "apkUrl": "masroofi-1.4.6.apk",
-  "sha256": "fc9d29b1e00f9e3170c9801945895988f400fbb1c74d8bfcbc76bd253bc57c9b",
+  "versionCode": 14,
+  "versionName": "1.4.7",
+  "apkUrl": "masroofi-1.4.7.apk",
+  "sha256": "860c76a8c142e35fd84a5110b21d7c8849ec90459e10f8f3f5f9a378992c279a",
   "sizeBytes": 3219386,
   "notes": [
-    "شاشة «آخر الإشعارات المستلمة» لمعرفة سبب عدم التقاط عملية"
+    "استيراد عمليات البطاقة السابقة من رسائل البنك (اختياري) عند الربط"
   ]
 }

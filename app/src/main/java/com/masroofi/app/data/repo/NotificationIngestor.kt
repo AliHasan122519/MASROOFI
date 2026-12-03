@@ -44,7 +44,8 @@ class NotificationIngestor(
 
     private class Outcome(val result: IngestResult, val posted: TransactionEntity? = null, val needsReview: Boolean = false, val capId: Long? = null)
 
-    suspend fun ingest(raw: RawMessage): IngestResult {
+    /** [quiet]: history import — no alert per old operation (they are not news). */
+    suspend fun ingest(raw: RawMessage, quiet: Boolean = false): IngestResult {
         val parsed = templates.parser().parse(raw)
         if (!parsed.isFinancial) return IngestResult(null, null, null)
         val hash = ArabicText.sha256(raw.packageName + "|" + ArabicText.normalizeForMatch(raw.fullText))
@@ -55,8 +56,12 @@ class NotificationIngestor(
                 status = CaptureStatus.RECEIVED, createdAt = clock()
             )
         )
-        return process(capId, raw, parsed)
+        return process(capId, raw, parsed, quiet)
     }
+
+    /** True when the message is about exactly this account (by card/account tail), used to import only a linked card's history. */
+    suspend fun belongsTo(parsed: ParsedMessage, accountId: Long): Boolean =
+        (VerificationEngine.matchAccount(parsed, accountViews()) as? AccountMatch.Unique)?.account?.id == accountId
 
     /** Crash/reboot recovery: re-run anything that was stored but never finished. */
     suspend fun processUnprocessed(): Int {
@@ -70,12 +75,12 @@ class NotificationIngestor(
         return n
     }
 
-    private suspend fun process(capId: Long, raw: RawMessage, parsed: ParsedMessage): IngestResult {
+    private suspend fun process(capId: Long, raw: RawMessage, parsed: ParsedMessage, quiet: Boolean = false): IngestResult {
         val autoPost = settings.getBool(SettingKeys.AUTO_POST, true)
         val outcome = db.withTransaction { decideAndApply(capId, raw, parsed, autoPost) }
         // Alerts are fired after commit so a failure there can never roll back money movement.
-        outcome.posted?.let { tx -> db.accounts().get(tx.accountId)?.let { alerts.onPosted(tx, it) } }
-        if (outcome.needsReview) {
+        if (!quiet) outcome.posted?.let { tx -> db.accounts().get(tx.accountId)?.let { alerts.onPosted(tx, it) } }
+        if (outcome.needsReview && !quiet) {
             alerts.alert(NotificationType.NEEDS_REVIEW, "عملية تحتاج مراجعتك",
                 "${parsed.kind?.arabic ?: "إشعار مالي"}${parsed.amountHalalas?.let { " بمبلغ " + com.masroofi.app.core.Money.formatSar(it) } ?: ""}",
                 "review-$capId", capturedId = capId)
@@ -178,7 +183,7 @@ class NotificationIngestor(
         var v = VerificationEngine.evaluate(parsed, views, dup)
         if (!autoPost && v.status == CaptureStatus.CONFIRMED) v = v.copy(status = CaptureStatus.NEEDS_REVIEW, effect = Effect.NONE)
         // anyone can send an SMS that mimics a bank: without a card/account tail it is never posted on its own
-        if (v.status == CaptureStatus.CONFIRMED && raw.packageName in com.masroofi.app.notification.MasroofiNotificationListener.SMS_PACKAGES &&
+        if (v.status == CaptureStatus.CONFIRMED && (raw.packageName in com.masroofi.app.notification.MasroofiNotificationListener.SMS_PACKAGES || raw.packageName == HistoryImporter.IMPORT_PACKAGE) &&
             parsed.cardLast4 == null && parsed.accountLast4 == null) {
             v = v.copy(status = CaptureStatus.NEEDS_REVIEW, effect = Effect.NONE, reasons = (v.reasons + Reason.SMS_WITHOUT_CARD).distinct())
         }

@@ -6,6 +6,8 @@
     <!-- Network is used ONLY to look for / download app updates from the app's own GitHub repository (see update/UpdatePolicy);
          no user data is ever sent. Installing an update is done by Android's installer after the person confirms. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- optional, asked only when the person taps "import past operations": reads bank-sender messages once, locally -->
+    <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

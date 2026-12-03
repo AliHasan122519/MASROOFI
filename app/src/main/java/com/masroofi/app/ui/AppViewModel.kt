@@ -107,6 +107,16 @@ class AppViewModel @JvmOverloads constructor(app: Application, container: AppCon
         if (balanceUnknown) c.settings.putBool(SettingKeys.baselinePending(id), true)
         onDone(id)
     }
+    /** Reads the card's past bank messages (permission already granted by the screen). Runs in the app scope so leaving the screen cannot cut it. */
+    fun importHistory(accountIds: List<Long>, onDone: (com.masroofi.app.data.repo.ImportReport?) -> Unit) {
+        c.scope.launch {
+            val r = runCatching {
+                val all = accountIds.map { c.history.import(it) }
+                com.masroofi.app.data.repo.ImportReport(all.sumOf { it.bankMessages }, all.sumOf { it.recorded }, all.sumOf { it.duplicates }, all.sumOf { it.review }, all.sumOf { it.alreadyImported }, all.any { it.balanceFromMessages })
+            }.getOrNull()
+            onDone(r)
+        }
+    }
     val update = c.updates.state
     fun checkUpdate() = launch { c.updates.check() }
     fun autoCheckUpdate() = launch { c.updates.autoCheckIfDue() }

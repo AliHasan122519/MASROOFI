@@ -25,6 +25,7 @@ class AppContainer(val context: Context, val db: AppDatabase = AppDatabase.creat
     val budget = BudgetService(db, settings)
     val alerts = AlertCenter(db, settings, notifier, budget = budget)
     val ingestor = NotificationIngestor(db, ledger, templates, cipher, classifier, alerts, settings)
+    var history = com.masroofi.app.data.repo.HistoryImporter(db, ledger, templates, ingestor, settings, com.masroofi.app.data.repo.AndroidSmsSource(context))
     val reconciliation = ReconciliationService(db, ledger)
     val reports = ReportsRepository(db)
     val reportBuilder = com.masroofi.app.export.ReportBuilder(db, reports)

@@ -12,10 +12,21 @@ class SafetyTest {
         val m = File(main, "AndroidManifest.xml").readText()
         val granted = Regex("<uses-permission\\s+android:name=\"([^\"]+)\"([^>]*)/>").findAll(m)
             .filter { !it.groupValues[2].contains("tools:node=\"remove\"") }.map { it.groupValues[1] }.toList()
-        listOf("SEND_SMS", "RECEIVE_SMS", "READ_SMS", "CALL_PHONE", "READ_CONTACTS", "NFC", "CAMERA", "ACCESS_FINE_LOCATION", "READ_EXTERNAL_STORAGE", "READ_PHONE_STATE")
+        listOf("SEND_SMS", "RECEIVE_SMS", "CALL_PHONE", "READ_CONTACTS", "NFC", "CAMERA", "ACCESS_FINE_LOCATION", "READ_EXTERNAL_STORAGE", "READ_PHONE_STATE")
             .forEach { p -> assertTrue("must not request $p", granted.none { it.endsWith(".$p") }) }
         // the network exists only for app updates (see UpdatePolicy)
         assertTrue(granted.any { it.endsWith(".INTERNET") })
+    }
+
+    @Test fun readingOldMessagesIsOptionalAndConfinedToTheHistoryImporter() {
+        // READ_SMS is allowed only for the one-time "import past operations" button: it is asked at the tap, never at start-up,
+        // and the inbox is touched by a single class that reads (never writes or sends) messages
+        val kt = main.walkTopDown().filter { it.extension == "kt" }.toList()
+        val inboxUsers = kt.filter { it.readText().contains("content://sms") }.map { it.name }
+        assertEquals(listOf("HistoryImporter.kt"), inboxUsers)
+        val asked = kt.filter { it.readText().contains("Manifest.permission.READ_SMS") }.map { it.name }.sorted()
+        assertEquals(listOf("Cards.kt"), asked)
+        assertTrue(kt.none { it.readText().contains("SmsManager") || it.readText().contains("sendTextMessage") })
     }
 
     @Test fun networkCodeLivesOnlyInTheUpdatePackage() {

@@ -101,6 +101,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavController) {
                 MenuRow(Icons.Rounded.Apps, "آخر الإشعارات المستلمة", "لمعرفة سبب عدم التقاط حوالة أو عملية") { nav.navigate(Routes.DIAG) }
                 MenuRow(Icons.Rounded.Science, "قوالب البنوك", "عرض/استيراد قوالب الإشعارات") { nav.navigate(Routes.TEMPLATES) }
             }
+            run { val accs by vm.accounts.collectAsState(); if (accs.isNotEmpty()) HistoryImportCard(vm, accs.map { it.id }) }
             SectionTitle("المظهر")
             SoftCard {
                 val theme = st[SettingKeys.THEME] ?: "system"

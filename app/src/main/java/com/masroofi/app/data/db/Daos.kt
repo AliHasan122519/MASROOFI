@@ -160,6 +160,7 @@ interface CaptureDao {
     @Query("SELECT * FROM captured_notifications ORDER BY receivedAt DESC LIMIT :limit") fun observeRecent(limit: Int): Flow<List<CapturedNotificationEntity>>
     @Query("SELECT * FROM captured_notifications WHERE sourceKey=:key AND bodyHash=:hash AND id!=:excludeId AND receivedAt>=:since LIMIT 1") suspend fun sameSource(key: String, hash: String, excludeId: Long, since: Long): CapturedNotificationEntity?
     @Query("SELECT * FROM captured_notifications WHERE bodyHash=:hash AND id!=:excludeId AND receivedAt>=:since LIMIT 1") suspend fun sameBodyRecently(hash: String, excludeId: Long, since: Long): CapturedNotificationEntity?
+    @Query("SELECT COUNT(*) FROM captured_notifications WHERE sourceKey=:key") suspend fun countSource(key: String): Int
     @Query("DELETE FROM captured_notifications") suspend fun deleteAll()
 }
 

@@ -253,9 +253,43 @@ private fun LinkedView(vm: AppViewModel, nav: NavController, l: Linked, firstRun
             Text("ماذا يحدث الآن؟", style = MaterialTheme.typography.titleSmall)
             Text("• كل إشعار بنكي لهذه البطاقة (حوالة واردة، شراء، خصم، سحب) يُقرأ تلقائياً\n• يظهر المبلغ بوضوح: دخل أو خرج\n• يُصنَّف تلقائياً، وما لا يعرفه يضعه في «أخرى» بعد ثلاث مراجعات", style = MaterialTheme.typography.bodyMedium)
         }
+        if (l.bankName != "نقدي") HistoryImportCard(vm, listOf(l.id))
         Button(onClick = { if (firstRun) onDone() else { nav.popBackStack(); nav.navigate(Routes.account(l.id)) } }, modifier = Modifier.fillMaxWidth().height(56.dp).testTag("linked-continue")) { Text(if (firstRun) "متابعة" else "عرض البطاقة") }
         OutlinedButton(onClick = onAnother, modifier = Modifier.fillMaxWidth().testTag("link-another")) { Text("ربط بطاقة أخرى") }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** Offers to read the card's past bank messages once (optional SMS permission), so the card starts with its recent history. */
+@Composable
+fun HistoryImportCard(vm: AppViewModel, accountIds: List<Long>) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var busy by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf<com.masroofi.app.data.repo.ImportReport?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var denied by remember { mutableStateOf(false) }
+    fun run() { busy = true; failed = false; denied = false; vm.importHistory(accountIds) { r -> busy = false; report = r; failed = r == null } }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) run() else denied = true }
+    SoftCard(modifier = Modifier.testTag("history-card")) {
+        Text("استيراد عملياتك السابقة", style = MaterialTheme.typography.titleSmall)
+        Text("يقرأ التطبيق مرة واحدة رسائل بنكك خلال آخر 90 يوماً، فتظهر لبطاقتك عملياتها السابقة ومصروفات الشهر فوراً. يطلب إذن قراءة الرسائل، ويقرأ رسائل البنوك المعروفة فقط التي تذكر أرقام بطاقتك، ولا يغادر شيء جهازك، ولا يُسحب أي مبلغ.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = {
+                if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED) run()
+                else ask.launch(android.Manifest.permission.READ_SMS)
+            },
+            enabled = !busy && accountIds.isNotEmpty(), modifier = Modifier.fillMaxWidth().testTag("history-import")
+        ) { Text(if (busy) "جارٍ القراءة…" else "استيراد من الرسائل السابقة") }
+        report?.let { r ->
+            Text(
+                if (r.bankMessages == 0 && r.alreadyImported == 0) "لم أجد رسائل سابقة لهذه البطاقة خلال 90 يوماً. تأكد من رقمها الأخير، وأن رسائل البنك في تطبيق الرسائل."
+                else "قرأتُ ${r.bankMessages} رسالة: سُجّلت ${r.recorded} عملية" + (if (r.review > 0) "، و${r.review} تنتظر مراجعتك" else "") + (if (r.duplicates > 0) "، وتجاهلتُ ${r.duplicates} مكررة" else "") + (if (r.alreadyImported > 0) "، و${r.alreadyImported} سبق استيرادها" else "") + "." + (if (r.balanceFromMessages) " وأخذتُ الرصيد من آخر رسالة بنكية." else ""),
+                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("history-result")
+            )
+        }
+        if (failed) Text("تعذّرت القراءة. حاول مرة أخرى.", style = MaterialTheme.typography.bodySmall, color = com.masroofi.app.ui.theme.Palette.Expense)
+        if (denied) Text("لم يُمنح إذن الرسائل. إن لم يظهر الطلب: الإعدادات ← التطبيقات ← مصروفي ← ⋮ ← «السماح بالإعدادات المقيّدة»، ثم الأذونات ← الرسائل.", style = MaterialTheme.typography.bodySmall, color = com.masroofi.app.ui.theme.Palette.Expense)
     }
 }
 
