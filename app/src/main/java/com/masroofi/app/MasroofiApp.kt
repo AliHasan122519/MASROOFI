@@ -42,6 +42,8 @@ class AppContainer(val context: Context, val db: AppDatabase = AppDatabase.creat
 }
 
 class MasroofiApp : Application() {
+    /** true only while this process has been unlocked by the person; a restarted process always starts locked */
+    @Volatile var sessionUnlocked = false
     lateinit var container: AppContainer
         private set
 
@@ -50,6 +52,8 @@ class MasroofiApp : Application() {
         container = AppContainer(this)
         container.scope.launch { runCatching { container.initialize() } }   // a bad seed file must never crash the launch
         Scheduler.cancelLegacyPeriodic(this)
+        // the plaintext safety copy written before a restore is only needed briefly
+        runCatching { java.io.File(cacheDir, "pre-restore.db").takeIf { it.exists() && System.currentTimeMillis() - it.lastModified() > 24 * 3_600_000L }?.delete() }
     }
 }
 

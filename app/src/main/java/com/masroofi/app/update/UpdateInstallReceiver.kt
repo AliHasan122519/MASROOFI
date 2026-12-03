@@ -13,6 +13,8 @@ class UpdateInstallReceiver : BroadcastReceiver() {
     @Suppress("DEPRECATION")
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val updates = (context.applicationContext as? MasroofiApp)?.container?.updates ?: return
+        if (!updates.isCurrentSession(intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1))) return   // not our install session
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
             (context.applicationContext as? MasroofiApp)?.container?.updates?.onConfirmNeeded(confirm)

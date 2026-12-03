@@ -174,6 +174,11 @@ class NotificationIngestor(
 
         var v = VerificationEngine.evaluate(parsed, views, dup)
         if (!autoPost && v.status == CaptureStatus.CONFIRMED) v = v.copy(status = CaptureStatus.NEEDS_REVIEW, effect = Effect.NONE)
+        // anyone can send an SMS that mimics a bank: without a card/account tail it is never posted on its own
+        if (v.status == CaptureStatus.CONFIRMED && raw.packageName in com.masroofi.app.notification.MasroofiNotificationListener.SMS_PACKAGES &&
+            parsed.cardLast4 == null && parsed.accountLast4 == null) {
+            v = v.copy(status = CaptureStatus.NEEDS_REVIEW, effect = Effect.NONE, reasons = (v.reasons + Reason.SMS_WITHOUT_CARD).distinct())
+        }
 
         return when (v.effect) {
             Effect.APPLY, Effect.PENDING_RECORD, Effect.REJECT_RECORD -> {

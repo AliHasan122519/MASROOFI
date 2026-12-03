@@ -84,7 +84,11 @@ fun AddAccountScreen(vm: AppViewModel, nav: NavController, firstRun: Boolean = f
     val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
     DisposableEffect(activity) {
         activity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+        onDispose {
+            // give the window back to the person's own "screenshot protection" setting instead of dropping it
+            val keep = runCatching { (activity?.application as com.masroofi.app.MasroofiApp).container.pin.secureScreen }.getOrDefault(true)
+            if (!keep) activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     val isCash = bank?.code == "cash"

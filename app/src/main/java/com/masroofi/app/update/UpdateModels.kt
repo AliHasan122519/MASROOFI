@@ -44,7 +44,7 @@ object UpdatePolicy {
     fun isAllowed(url: String, mustEndWith: String? = null): Boolean = runCatching {
         val u = URI(url)
         u.scheme == "https" && u.host == HOST && (u.port == -1 || u.port == 443) && u.userInfo == null &&
-            u.rawQuery == null && u.rawFragment == null && (u.rawPath ?: "").startsWith(REPO_PREFIX) && !(u.rawPath ?: "").contains("..") &&
+            u.rawQuery == null && u.rawFragment == null && (u.rawPath ?: "").startsWith(REPO_PREFIX) && !(u.rawPath ?: "").contains("..") && '%' !in (u.rawPath ?: "") &&
             (mustEndWith == null || u.rawPath.endsWith(mustEndWith))
     }.getOrDefault(false)
 

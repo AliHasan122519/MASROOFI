@@ -22,6 +22,7 @@ enum class Reason(val arabic: String) {
     ACCOUNT_NOT_FOUND("لا يوجد حساب/بطاقة مطابقة"),
     ACCOUNT_AMBIGUOUS("أكثر من حساب محتمل"),
     CARD_TAIL_UNKNOWN("آخر أرقام البطاقة غير مسجلة لديك"),
+    SMS_WITHOUT_CARD("رسالة نصية بلا رقم بطاقة: أكّدها يدوياً (قد تكون رسالة مزيّفة)"),
     BALANCE_MISMATCH("الرصيد في الإشعار يختلف عن الرصيد المحسوب"),
     NEGATIVE_BALANCE("سيصبح الرصيد سالباً دون إشعار رصيد للتحقق"),
     SOFT_DUPLICATE("قد تكون مكررة (نفس البيانات بلا مرجع أو وقت)"),

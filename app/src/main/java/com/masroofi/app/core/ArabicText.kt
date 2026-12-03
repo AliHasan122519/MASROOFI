@@ -24,6 +24,33 @@ object ArabicText {
         return sb.toString()
     }
 
+    /**
+     * Linear-time clean-up for untrusted text: invisible/bidi marks become spaces, a run of blanks becomes one blank (or one
+     * line break if it holds one), a run of the same symbol is cut to 6, and the text is capped at [MAX_TEXT] characters.
+     */
+    const val MAX_TEXT = 3000
+    fun squeeze(s: String): String {
+        val out = StringBuilder(minOf(s.length, MAX_TEXT))
+        var i = 0
+        var sameRun = 0
+        var prev = '\u0000'
+        while (i < s.length && out.length < MAX_TEXT) {
+            var c = s[i]
+            if (c in '\u200E'..'\u200F' || c in '\u202A'..'\u202E' || c in '\u2066'..'\u2069' || c == '\uFEFF') c = ' '
+            if (c.isWhitespace()) {
+                var sawNewline = false
+                while (i < s.length && (s[i].isWhitespace() || s[i] in '\u200E'..'\u200F' || s[i] in '\u202A'..'\u202E' || s[i] in '\u2066'..'\u2069' || s[i] == '\uFEFF')) { if (s[i] == '\n' || s[i] == '\r') sawNewline = true; i++ }
+                out.append(if (sawNewline) '\n' else ' '); prev = ' '; sameRun = 0
+                continue
+            }
+            sameRun = if (c == prev) sameRun + 1 else 1
+            prev = c
+            if (c.isLetterOrDigit() || sameRun <= 6) out.append(c)
+            i++
+        }
+        return out.toString()
+    }
+
     /** Matching-normal form: ASCII digits, no diacritics/tatweel, unified alef/yaa/taa-marbuta, lower-case Latin. */
     fun normalizeForMatch(s: String): String {
         var t = normalizeDigits(s)

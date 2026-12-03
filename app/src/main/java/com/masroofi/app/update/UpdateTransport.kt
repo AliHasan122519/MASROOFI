@@ -20,7 +20,7 @@ class HttpsTransport : UpdateTransport {
             instanceFollowRedirects = false           // a redirect could leave the allowed host
             useCaches = false
             requestMethod = "GET"
-            setRequestProperty("Accept", "*/*")      // nothing about the user or device is sent
+            setRequestProperty("Accept", "*/*"); setRequestProperty("User-Agent", "Masroofi")      // nothing about the user or device is sent
         }
     }
 

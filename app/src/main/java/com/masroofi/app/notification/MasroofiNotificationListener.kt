@@ -57,7 +57,7 @@ class MasroofiNotificationListener : NotificationListenerService() {
         val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
         val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString("\n") { it.toString() }
-        val body = listOfNotNull(big, text, lines).firstOrNull { it.isNotBlank() } ?: return
+        val body = (listOfNotNull(big, text, lines).firstOrNull { it.isNotBlank() } ?: return).take(4000)
         // every bank operation carries an amount, so a message without any digit can never be one
         if (body.none { it.isDigit() }) return
         val pkg = sbn.packageName
@@ -73,7 +73,7 @@ class MasroofiNotificationListener : NotificationListenerService() {
             val msg = RawMessage(pkg, title, body, postTime, key)
             if (!trusted) {
                 // SMS apps carry private messages: only continue when the sender/text is recognised as a known bank.
-                if (c.templates.parser().detectTemplate(msg) == null) return@launch
+                if (c.templates.parser().detectBySender(msg) == null) return@launch   // the sender id must be a bank; text alone can be forged
             }
             runCatching { c.ingestor.ingest(msg) }
         }

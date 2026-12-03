@@ -89,4 +89,39 @@ class ReviewRegressionTest {
     @Test fun cardTailAfterEndedByIsRead() {
         assertEquals("5678", parse("SNB", "تم شراء بقيمة 99.00 ريال من متجر نون بالبطاقة المنتهية 5678").cardLast4)
     }
+
+    // ---- security review: hostile text must never stall the parser
+    private fun fast(body: String, title: String = "AlRajhiBank") {
+        val t0 = System.nanoTime(); parse(title, body); detect(title, body)
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        assertTrue("took ${ms}ms for ${body.take(30)}", ms < 1500)
+    }
+    private fun detect(title: String, body: String) = p.detectTemplate(TestTemplates.msg(title, body))
+
+    @Test(timeout = 20_000) fun hostileSpacesAndSymbolsDoNotStallTheParser() {
+        fast("AlRajhi SAR 5 ref" + " ".repeat(20_000) + "!")
+        fast("SAR 5 المنتهية" + " ".repeat(5_000) + "x")
+        fast("SAR 5 بطاقة" + " ".repeat(5_000) + "x")
+        fast("SAR 5 " + "*".repeat(60_000))
+        fast("SAR 5 " + ": ".repeat(5_000))
+        fast("SAR 5 " + "المنتهية ".repeat(500))
+        fast("SAR 5 " + "ref ".repeat(800) + "؟")
+        fast("SAR 5 card" + "\u200e \u200f".repeat(5_000))
+        fast("SAR 5 account" + ". ".repeat(5_000) + "x")
+    }
+
+    @Test fun moreOtpWordingsAreNeverFinancial() {
+        for (b in listOf("رمز التأكيد 123456 لعملية شراء بمبلغ 50 ريال", "كود التحقق 4455 مبلغ 80 ريال", "الرمز السري 7788 للعملية بمبلغ 200 ريال",
+            "رمز الأمان 1234 amount SAR 90", "Your confirmation code is 5566 for SAR 300", "Security code 8899 purchase SAR 70", "3D Secure code 1122 SAR 55", "PIN 4455 for purchase SAR 12"))
+            assertFalse(b, parse("AlRajhiBank", b).isFinancial)
+        // a merchant whose name merely contains "otp" is still a purchase
+        assertTrue(parse("AlRajhiBank", "شراء\nعبر:1234;مدى\nبـSAR 45\nلـHOTPOT Cafe\n26/6/19 10:00").isFinancial)
+    }
+
+    @Test fun updatePathCannotHideDotSegmentsInPercentEncoding() {
+        val base = "https://raw.githubusercontent.com/AliHasan122519/MASROOFI/ccr-7851ed75-m6r3a4/releases/"
+        assertTrue(com.masroofi.app.update.UpdatePolicy.isAllowed(base + "a.apk"))
+        assertFalse(com.masroofi.app.update.UpdatePolicy.isAllowed(base + "%2e%2e/%2e%2e/OtherRepo/x.apk"))
+        assertFalse(com.masroofi.app.update.UpdatePolicy.isAllowed(base + ".%2E/x.apk"))
+    }
 }

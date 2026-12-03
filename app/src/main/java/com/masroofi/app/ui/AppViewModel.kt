@@ -182,6 +182,8 @@ class AppViewModel @JvmOverloads constructor(app: Application, container: AppCon
     fun deleteEverything(onDone: () -> Unit) = launch {
         db.clearAllTables()
         c.pin.clear()
+        // exports, update files and the restore safety copy hold the same data: remove them too
+        runCatching { c.context.cacheDir.listFiles()?.forEach { it.deleteRecursively() } }
         c.classifier.seedDefaults(); c.templates.seedFromAssets(c.context)
         onDone()
     }

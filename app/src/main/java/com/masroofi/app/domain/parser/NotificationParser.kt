@@ -18,7 +18,7 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
 
     companion object {
         val RIYADH: ZoneId = ZoneId.of("Asia/Riyadh")
-        private val otp = Regex("(رمز\\s*(التحقق|الدخول|سري|التفعيل)|كلمه\\s*(المرور|السر)\\s*(المؤقته|لمره)|otp|one[- ]time|verification\\s*code|\\bcvv\\b|passcode)")
+        private val otp = Regex("((?:رمز|كود) ?(?:ال)?(?:تحقق|تاكيد|امان|سري|دخول|تفعيل|مصادقه|عمليه|دفع|مرور|وصول)|الرمز ?(?:ال)?سري|كلمه ?(?:ال)?(?:مرور|سر) ?(?:ال)?(?:مؤقته|لمره)|\\botps?\\b|one[- ]time|(?:confirmation|security|authentication|verification|access|activation) ?(?:code|pin|password)|\\bpasscode\\b|\\bcvv2?\\b|\\bpin\\b|3-?d ?secure)")
         private val moneyWords = Regex("(sar|\\bsr\\b|ر\\.?\\s?س|ريال(?:\\s*سعودي)?|﷼|usd|aed|eur|gbp|\\$|درهم|دولار|يورو|مبلغ|amount|بمبلغ|رصيد|balance)")
 
         private val SAR = setOf("SAR", "SR", "ر.س", "رس", "ريال", "﷼")
@@ -62,11 +62,17 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
 
     // ---------------------------------------------------------------- public API
     fun detectTemplate(msg: RawMessage): BankTemplateDef? {
-        val norm = ArabicText.normalizeForMatch(msg.fullText)
+        val norm = ArabicText.normalizeForMatch(ArabicText.squeeze(msg.fullText))
         val title = ArabicText.normalizeForMatch(msg.title)
         templates.firstOrNull { t -> t.packages.any { it.equals(msg.packageName, true) } }?.let { return it }
         templates.firstOrNull { t -> t.senders.any { s -> keywordHit(title, s) } }?.let { return it }
         return templates.firstOrNull { t -> t.keywords.any { k -> keywordHit(norm, k) } }
+    }
+
+    /** Sender-only recognition (the SMS "title"): used for SMS apps, where body text alone proves nothing. */
+    fun detectBySender(msg: RawMessage): BankTemplateDef? {
+        val title = ArabicText.normalizeForMatch(ArabicText.squeeze(msg.title))
+        return templates.firstOrNull { t -> t.senders.any { s -> keywordHit(title, s) } }
     }
 
     /** Short latin keywords (sab, gib, snb …) must be whole words, otherwise "Sabah" or "Gibran" would look like a bank. */
@@ -78,7 +84,8 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
     }
 
     fun parse(msg: RawMessage): ParsedMessage {
-        val text = msg.fullText
+        // bounded and de-padded first: a hostile SMS full of spaces or symbols must never be able to stall the regexes
+        val text = ArabicText.squeeze(msg.fullText)
         val norm = ArabicText.normalizeForMatch(text)
         val issues = mutableListOf<Issue>()
         val template = detectTemplate(msg)
@@ -221,8 +228,8 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
         var t = norm
         val patterns = listOf(
             "\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}", "\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4}", "\\d{1,2}:\\d{2}(?::\\d{2})?",
-            "(?:\\*+|x{2,}|•+|\\.{3})\\s*\\d{3,6}", "(?:بطاقه|بطاقتك|(?:بالبطاقه\\s*)?(?:المنتهيه|منتهيه)\\s*(?:ب|بـ)?|card|ending|acct|account|حساب|رقم\\s*(?:البطاقه|الحساب))\\s*(?:رقم|no\\.?|#|:|ب|in|with|ending)?\\s*[*x•.]*\\s*\\d{3,}",
-            "(?:ref(?:erence)?|rrn|auth(?:orization)?|مرجع|المرجع|رقم\\s*(?:المرجع|العمليه|الحواله|العمليه))\\s*(?:no\\.?|number|#|:|رقم)?\\s*[:#]?\\s*[a-z0-9-]{4,}",
+            "(?:\\*+|x{2,}|•+|\\.{3})\\s*\\d{3,6}", "(?:بطاقه|بطاقتك|(?:بالبطاقه ?)?(?:المنتهيه|منتهيه)(?:ب|بـ)?|card|ending|acct|account|حساب|رقم ?(?:البطاقه|الحساب))[\\s*x•.:#]{0,10}(?:(?:رقم|no\\.?|in|with|ending|ب)[\\s*x•.:#]{0,10})?\\d{3,}",
+            "(?:ref(?:erence)?|rrn|auth(?:orization)?|مرجع|المرجع|رقم ?(?:المرجع|العمليه|الحواله))[\\s:#]{0,6}(?:(?:no\\.?|number|رقم)[\\s:#]{0,6})?[a-z0-9-]{4,}",
             "\\+?\\d{9,}"
         )
         for (p in patterns) {
@@ -301,8 +308,8 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
 
     // ---------------------------------------------------------------- card / account
     private val tailRe = Regex("(?:\\*+|x{2,}|•+|\\.{3}|…)\\s*(\\d{4,6})(?!\\d|[.,٫]\\d)", RegexOption.IGNORE_CASE)
-    private val cardLabelRe = Regex(ArabicText.normalizeForMatch("(?:بطاقه|بطاقتك|(?:المنتهيه|منتهيه)\\s*(?:ب|بـ)?|بطاقه\\s*رقم|card|ending(?:\\s*(?:in|with))?|مدى|mada|visa|mastercard|ماستر|فيزا)\\s*(?:رقم|no\\.?|#|:|ب|\\s)*[*x•.…\\s:-]*(\\d{4,6})(?!\\d|[.,٫]\\d)|(?:^|\\s)(?:by|عبر|via|من|الى|الي|الي)\\s*[:：]\\s*[*x•]*(\\d{4,6})(?![\\d/.:-])|(?:^|\\s)ل\\s*ـ?\\s*[*x•]*(\\d{4,6})(?![\\d/.:-])|(?<![\\d*x•])(\\d{4,6})\\s*;\\s*(?:mada|مدى|visa|mastercard)"), RegexOption.IGNORE_CASE)
-    private val acctLabelRe = Regex(ArabicText.normalizeForMatch("(?:حساب(?:ك|كم)?|acct|account|a/c|iban)\\s*(?:رقم|no\\.?|#|:|ب|\\s)*[*x•.…\\s:-]*(\\d{4,6})(?!\\d|[.,٫]\\d)"), RegexOption.IGNORE_CASE)
+    private val cardLabelRe = Regex(ArabicText.normalizeForMatch("(?:بطاقه|بطاقتك|(?:المنتهيه|منتهيه)\\s*(?:ب|بـ)?|بطاقه\\s*رقم|card|ending(?:\\s*(?:in|with))?|مدى|mada|visa|mastercard|ماستر|فيزا)[\\s*x•.…:#-]{0,10}(?:(?:رقم|no\\.?|ب)[\\s*x•.…:#-]{0,10})?(\\d{4,6})(?!\\d|[.,٫]\\d)|(?:^|\\s)(?:by|عبر|via|من|الى|الي|الي)\\s*[:：]\\s*[*x•]*(\\d{4,6})(?![\\d/.:-])|(?:^|\\s)ل\\s*ـ?\\s*[*x•]*(\\d{4,6})(?![\\d/.:-])|(?<![\\d*x•])(\\d{4,6})\\s*;\\s*(?:mada|مدى|visa|mastercard)"), RegexOption.IGNORE_CASE)
+    private val acctLabelRe = Regex(ArabicText.normalizeForMatch("(?:حساب(?:ك|كم)?|acct|account|a/c|iban)[\\s*x•.…:#-]{0,10}(?:(?:رقم|no\\.?|ب)[\\s*x•.…:#-]{0,10})?(\\d{4,6})(?!\\d|[.,٫]\\d)"), RegexOption.IGNORE_CASE)
 
     private fun extractCardAndAccount(original: String, norm: String, ov: FieldPatternsDef): Pair<String?, String?> {
         var card: String? = null
@@ -358,7 +365,7 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
 
     // ---------------------------------------------------------------- reference
     private val refRes = listOf(
-        Regex("(?:رقم\\s*(?:المرجع|العملية|العمليه|الحوالة|الحواله|المعاملة|المعامله)|المرجع|مرجع|\\bref(?:erence)?\\b(?:\\s*(?:no\\.?|number|#))?|\\brrn\\b|\\btrace\\b|\\bauth(?:orization)?\\b\\s*(?:code|no\\.?)?)\\s*[:#：-]?\\s*([A-Za-z0-9][A-Za-z0-9\\-_/]{1,30})", RegexOption.IGNORE_CASE)
+        Regex("(?:رقم\\s*(?:المرجع|العملية|العمليه|الحوالة|الحواله|المعاملة|المعامله)|المرجع|مرجع|\\bref(?:erence)?\\b(?:\\s*(?:no\\.?|number|#))?|\\brrn\\b|\\btrace\\b|\\bauth(?:orization)?\\b\\s*(?:code|no\\.?)?)[\\s:#：-]{0,6}([A-Za-z0-9][A-Za-z0-9\\-_/]{1,30})", RegexOption.IGNORE_CASE)
     )
     private fun extractReference(text: String, ov: FieldPatternsDef): String? {
         for (p in ov.reference) runCatching { Regex(p, RegexOption.IGNORE_CASE).find(text)?.groupValues?.getOrNull(1) }.getOrNull()?.let { return it.trim() }

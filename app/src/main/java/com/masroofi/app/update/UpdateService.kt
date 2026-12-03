@@ -133,6 +133,8 @@ class UpdateService(
         }
     }
 
+    fun isCurrentSession(id: Int): Boolean = sessionId >= 0 && id == sessionId
+
     fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
 
     /** The system asked for the person's confirmation; keep its screen so a blocked launch can be repeated from a button. */
@@ -166,7 +168,10 @@ class UpdateService(
             sessionId = id
             try {
                 installer.openSession(id).use { s ->
-                    f.inputStream().use { i -> s.openWrite("masroofi.apk", 0, f.length()).use { o -> i.copyTo(o); s.fsync(o) } }
+                    // the bytes handed to Android are hashed while they are copied, so a file swapped after the first check is caught
+                    val md = MessageDigest.getInstance("SHA-256")
+                    f.inputStream().use { i -> s.openWrite("masroofi.apk", 0, f.length()).use { o -> java.security.DigestInputStream(i, md).copyTo(o); s.fsync(o) } }
+                    if (md.digest().joinToString("") { "%02x".format(it) } != info.sha256) { abandon(); f.delete(); _state.value = UpdateState.Failed("تغيّر ملف التحديث قبل التثبيت، أُلغي حفاظًا على أمانك", info); return }
                     val pi = PendingIntent.getBroadcast(context, id, Intent(context, UpdateInstallReceiver::class.java).setAction(UpdateInstallReceiver.ACTION).setPackage(context.packageName), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
                     installingSince = clock()
                     _state.value = UpdateState.Installing(info)

@@ -30,12 +30,12 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         applySecureFlag()
-        lockedState = pin.lockEnabled && savedInstanceState == null     // cold start requires the PIN; a recreation keeps the current state
-        if (savedInstanceState != null) lockedState = savedInstanceState.getBoolean("locked", pin.lockEnabled)
+        // locked unless THIS process was unlocked: a saved Bundle (which survives process death) can never unlock the app
+        lockedState = pin.lockEnabled && !(application as MasroofiApp).sessionUnlocked
         setContent {
             val askNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
             AppRoot(
-                vm = vm, locked = lockedState && pin.lockEnabled, onUnlocked = { lockedState = false },
+                vm = vm, locked = lockedState && pin.lockEnabled, onUnlocked = { lockedState = false; (application as MasroofiApp).sessionUnlocked = true },
                 biometric = if (pin.biometricEnabled && canBiometric()) ({ promptBiometric() }) else null,
                 onSecureChanged = { applySecureFlag() },
                 requestNotificationPermission = {
@@ -45,13 +45,12 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putBoolean("locked", lockedState) }
-
-    override fun onStop() { super.onStop(); stoppedAt = System.currentTimeMillis() }
+        override fun onStop() { super.onStop(); stoppedAt = System.currentTimeMillis() }
 
     override fun onStart() {
         super.onStart()
-        if (stoppedAt > 0 && pin.lockEnabled && System.currentTimeMillis() - stoppedAt >= pin.lockTimeoutSeconds * 1000L) lockedState = true
+        applySecureFlag()
+        if (stoppedAt > 0 && pin.lockEnabled && System.currentTimeMillis() - stoppedAt >= pin.lockTimeoutSeconds * 1000L) { lockedState = true; (application as MasroofiApp).sessionUnlocked = false }
         stoppedAt = 0
         vm.autoCheckUpdate()          // at most once per 12 hours, only while the app is open
         // if the user already granted notification access but Android has not (re)bound the listener, ask it to reconnect
@@ -69,7 +68,7 @@ class MainActivity : FragmentActivity() {
 
     private fun promptBiometric() {
         val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { lockedState = false }
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { lockedState = false; (application as MasroofiApp).sessionUnlocked = true }
         })
         prompt.authenticate(
             BiometricPrompt.PromptInfo.Builder().setTitle("فتح مصروفي").setSubtitle("استخدم بصمتك أو وجهك").setNegativeButtonText("استخدام الرمز")

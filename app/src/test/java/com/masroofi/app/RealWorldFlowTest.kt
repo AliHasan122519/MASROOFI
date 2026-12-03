@@ -123,4 +123,15 @@ class RealWorldFlowTest {
         assertEquals("exactly one Panda row (duplicate dropped)", 1, all.count { (it.merchant ?: it.title).contains("Panda", true) })
         assertTrue("OTP / chat / game text never stored", all.none { (it.merchant ?: it.title).contains("coins", true) })
     }
+
+    @Test fun forgedSmsCannotMoveTheLedger() {
+        val before = runBlocking { c.db.accounts().get(acct)!!.currentBalance }
+        // sender is an ordinary phone number: even with the bank's name in the text it is not read at all
+        post("+966500000000", "الراجحي: تم ايداع 50,000 ريال في حسابك")
+        // a bank-looking sender but no card or account digits: kept for the person to confirm, never posted automatically
+        post("AlRajhiBank", "تم ايداع 50,000 ريال في حسابك")
+        assertEquals("balance untouched", before, runBlocking { c.db.accounts().get(acct)!!.currentBalance })
+        assertTrue("nothing was posted", txs().none { it.amount == 5_000_000L })
+        assertTrue("the unsigned one waits for review", runBlocking { c.db.captures().byStatus(listOf(com.masroofi.app.domain.model.CaptureStatus.NEEDS_REVIEW)).isNotEmpty() })
+    }
 }
