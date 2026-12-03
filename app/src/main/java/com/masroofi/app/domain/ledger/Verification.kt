@@ -77,8 +77,16 @@ object VerificationEngine {
         return n >= 4 && a.takeLast(n) == b.takeLast(n)
     }
 
+    /** Bank not recognised from the text (e.g. a bank-app push with no bank name): only an unambiguous card/account tail may decide. */
+    private fun matchByTailOnly(p: ParsedMessage, accounts: List<AccountView>): AccountMatch {
+        val tails = listOfNotNull(p.cardLast4, p.accountLast4).filter { it.length >= 4 }
+        if (tails.isEmpty()) return AccountMatch.None
+        val hit = accounts.filter { a -> tails.any { t -> tailMatches(a.last4, t) || a.cardTails.any { c -> tailMatches(c, t) } } }
+        return if (hit.size == 1) AccountMatch.Unique(hit.first(), true) else AccountMatch.None
+    }
+
     fun matchAccount(p: ParsedMessage, accounts: List<AccountView>): AccountMatch {
-        val bank = p.bankCode ?: return AccountMatch.None
+        val bank = p.bankCode ?: return matchByTailOnly(p, accounts)
         val bankAccounts = accounts.filter { it.bankCode == bank }
         val tails = listOfNotNull(p.cardLast4, p.accountLast4)
         if (tails.isNotEmpty()) {

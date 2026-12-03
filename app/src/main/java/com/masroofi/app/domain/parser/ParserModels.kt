@@ -50,7 +50,9 @@ data class ParsedMessage(
     val reference: String?,
     val balanceAfterHalalas: Long?,
     val issues: List<Issue>,
-    val matchedRule: String? = null
+    val matchedRule: String? = null,
+    /** false when the text carries a date but no time of day (the stored time is then only an approximation) */
+    val hasTime: Boolean = true
 ) {
     val hardIssues: List<Issue> get() = issues.filter { it.hard }
     val isFinancial: Boolean get() = Issue.NOT_FINANCIAL !in issues

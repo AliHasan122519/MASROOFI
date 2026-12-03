@@ -48,7 +48,7 @@ class MasroofiApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        container.scope.launch { container.initialize() }
+        container.scope.launch { runCatching { container.initialize() } }   // a bad seed file must never crash the launch
         Scheduler.cancelLegacyPeriodic(this)
     }
 }

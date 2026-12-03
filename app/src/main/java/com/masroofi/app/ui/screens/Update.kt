@@ -64,7 +64,10 @@ fun UpdateCard(vm: AppViewModel, compact: Boolean, currentVersion: String? = nul
                 Text("اسمح لمصروفي بتثبيت تحديثاته: فعّل «السماح من هذا المصدر» في الشاشة التالية ثم ارجع للتطبيق، وسيكمل التحديث تلقائياً.", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = { ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("update-permission")) { Text("السماح بالتثبيت") }
             }
-            is UpdateState.Installing -> Text("اكتمل التنزيل. أكّد التثبيت في نافذة النظام لإتمام التحديث.", style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("update-installing"))
+            is UpdateState.Installing -> {
+                Text("اكتمل التنزيل. أكّد التثبيت في نافذة النظام لإتمام التحديث.", style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("update-installing"))
+                if (s.needsTap) Button(onClick = { vm.confirmUpdateInstall() }, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("update-confirm")) { Text("تأكيد التثبيت") }
+            }
             is UpdateState.Failed -> {
                 Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.ErrorOutline, null, tint = Palette.Expense); Spacer(Modifier.width(8.dp)); Text(s.message, Modifier.testTag("update-error"), style = MaterialTheme.typography.bodyMedium) }
                 OutlinedButton(onClick = { s.info?.let { vm.startUpdate(it) } ?: vm.checkUpdate() }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("إعادة المحاولة") }

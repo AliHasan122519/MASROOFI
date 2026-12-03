@@ -24,7 +24,8 @@ sealed interface UpdateState {
     data class Downloading(val info: UpdateInfo, val percent: Int) : UpdateState
     /** Android must first be told that this app may install updates ("install unknown apps") */
     data class NeedPermission(val info: UpdateInfo) : UpdateState
-    data class Installing(val info: UpdateInfo) : UpdateState
+    /** [needsTap]: Android is waiting for the person to confirm; the app keeps the confirm screen so it can be reopened */
+    data class Installing(val info: UpdateInfo, val needsTap: Boolean = false) : UpdateState
     data class Failed(val message: String, val info: UpdateInfo? = null) : UpdateState
 }
 

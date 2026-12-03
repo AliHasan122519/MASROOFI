@@ -1,5 +1,6 @@
 package com.masroofi.app
 
+import kotlinx.coroutines.async
 import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -89,7 +90,9 @@ class UpdateServiceTest {
         now += 3_600_000; s.autoCheckIfDue(); assertEquals(1, t.requested.size)         // 1 h later: not due
         now += 12 * 3_600_000L; s.autoCheckIfDue(); assertEquals(2, t.requested.size)    // due again
         val off = svc(FakeTransport(failWith = java.net.UnknownHostException())); now += 13 * 3_600_000L
-        off.autoCheckIfDue(); assertEquals("a failed silent check shows nothing", UpdateState.Idle, off.state.value)
+        off.autoCheckIfDue(); assertTrue("an update found before is still offered while offline, a failed silent check shows no error", off.state.value is UpdateState.Available)
+        val fresh = UpdateService(ApplicationProvider.getApplicationContext(), null, FakeTransport(failWith = java.net.UnknownHostException()), { 6 }, { "1.3.0" }, { now })
+        fresh.autoCheckIfDue(); assertEquals("nothing known and offline: stays quiet", UpdateState.Idle, fresh.state.value)
     }
     @Test fun aTamperedDownloadIsRejectedAndDeleted() = runBlocking {
         val info = UpdateInfo(7, "1.4.0", "masroofi-1.4.0.apk", "c".repeat(64))
@@ -107,7 +110,24 @@ class UpdateServiceTest {
     @Test fun installerResultsAreExplained() {
         val s = svc(FakeTransport())
         s.onInstallResult(android.content.pm.PackageInstaller.STATUS_FAILURE_CONFLICT, null)
-        assertTrue((s.state.value as UpdateState.Failed).message.contains("التوقيع"))
+        assertTrue((s.state.value as UpdateState.Failed).message.contains("لا تحذف التطبيق"))
+        s.onInstallResult(android.content.pm.PackageInstaller.STATUS_FAILURE_STORAGE, null)
+        assertTrue((s.state.value as UpdateState.Failed).message.contains("مساحة"))
         s.onInstallResult(android.content.pm.PackageInstaller.STATUS_SUCCESS, null); assertEquals(UpdateState.Idle, s.state.value)
+    }
+
+    @Test fun anOfferedUpdateSurvivesAppRestartWithoutAskingTheNetwork() = runBlocking {
+        svc(FakeTransport(feedJson(7, "1.4.0"))).autoCheckIfDue()
+        val t = FakeTransport(); val again = svc(t); again.autoCheckIfDue()          // new process, within the 12 h window
+        assertTrue(again.state.value is UpdateState.Available); assertTrue(t.requested.isEmpty())
+        val installedNow = svc(t, installed = 7); installedNow.autoCheckIfDue()      // after updating, the stale offer disappears
+        assertEquals(UpdateState.Idle, installedNow.state.value)
+    }
+    @Test fun twoTapsStartOnlyOneDownload() = runBlocking {
+        val info = UpdateInfo(7, "1.4.0", "masroofi-1.4.0.apk", "c".repeat(64))
+        val t = FakeTransport(apk = "x".toByteArray()); val s = svc(t)
+        val a = async { s.update(info) }; val b = async { s.update(info) }
+        a.await(); b.await()
+        assertEquals(1, t.requested.count { it.endsWith("masroofi-1.4.0.apk") })
     }
 }

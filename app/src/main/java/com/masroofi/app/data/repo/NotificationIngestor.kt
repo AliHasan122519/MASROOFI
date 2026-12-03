@@ -1,5 +1,6 @@
 package com.masroofi.app.data.repo
 
+import com.masroofi.app.domain.parser.NotificationParser
 import androidx.room.withTransaction
 import com.masroofi.app.core.ArabicText
 import com.masroofi.app.data.db.*
@@ -103,8 +104,8 @@ class NotificationIngestor(
         val cap = captures.get(capId) ?: return Outcome(IngestResult(capId, null, null))
         if (cap.status != CaptureStatus.RECEIVED) return Outcome(IngestResult(capId, cap.status, cap.transactionId)) // idempotent
 
-        // Same notification re-posted by the OS (same key + same text) is a hard duplicate regardless of time.
-        if (raw.sourceKey != null && captures.sameSource(raw.sourceKey, cap.bodyHash, capId) != null) {
+        // Same notification re-posted by the OS (same key + same text, minutes apart) is a hard duplicate; an app that reuses its notification id for a real second purchase hours later is not.
+        if (raw.sourceKey != null && captures.sameSource(raw.sourceKey, cap.bodyHash, capId, cap.receivedAt - 10 * 60_000L) != null) {
             finish(cap, CaptureStatus.DUPLICATE, listOf(Reason.HARD_DUPLICATE), parsed)
             return Outcome(IngestResult(capId, CaptureStatus.DUPLICATE, null, listOf(Reason.HARD_DUPLICATE)))
         }
@@ -121,8 +122,15 @@ class NotificationIngestor(
         val amount = parsed.amountHalalas
         val dir = parsed.direction
         val bank = parsed.bankCode
-        val hasTextTime = parsed.occurredAt != null
-        val occurredAt = parsed.occurredAt ?: raw.receivedAt
+        val hasTextTime = parsed.occurredAt != null && parsed.hasTime
+        // a date without a time of day is only approximate: keep today's real arrival time, never a fake midnight
+        val occurredAt = when {
+            parsed.occurredAt == null -> raw.receivedAt
+            parsed.hasTime -> parsed.occurredAt
+            java.time.Instant.ofEpochMilli(parsed.occurredAt).atZone(NotificationParser.RIYADH).toLocalDate() ==
+                java.time.Instant.ofEpochMilli(raw.receivedAt).atZone(NotificationParser.RIYADH).toLocalDate() -> raw.receivedAt
+            else -> parsed.occurredAt + 12 * 3_600_000L
+        }
         if (amount != null && dir != null) {
             if (!parsed.reference.isNullOrBlank() && bank != null) {
                 fingerprint = Fingerprint.byReference(bank, parsed.reference, dir)

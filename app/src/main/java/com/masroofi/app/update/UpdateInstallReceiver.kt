@@ -15,7 +15,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-            runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            (context.applicationContext as? MasroofiApp)?.container?.updates?.onConfirmNeeded(confirm)
             return
         }
         (context.applicationContext as? MasroofiApp)?.container?.updates?.onInstallResult(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
