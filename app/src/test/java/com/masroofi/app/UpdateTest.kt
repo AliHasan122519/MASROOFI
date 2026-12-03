@@ -17,10 +17,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 
-class FakeTransport(var feed: String? = null, var apk: ByteArray = ByteArray(0), var failWith: Exception? = null) : UpdateTransport {
+class FakeTransport(var feed: String? = null, var apk: ByteArray = ByteArray(0), var failWith: Exception? = null, var downloadDelayMs: Long = 0) : UpdateTransport {
     val requested = mutableListOf<String>()
     override suspend fun getBytes(url: String, maxBytes: Long): ByteArray { requested += url; failWith?.let { throw it }; return feed!!.toByteArray() }
-    override suspend fun download(url: String, dest: File, maxBytes: Long, onProgress: (Int) -> Unit) { requested += url; failWith?.let { throw it }; onProgress(50); dest.writeBytes(apk); onProgress(100) }
+    override suspend fun download(url: String, dest: File, maxBytes: Long, onProgress: (Int) -> Unit) { requested += url; failWith?.let { throw it }; onProgress(50); if (downloadDelayMs > 0) kotlinx.coroutines.delay(downloadDelayMs); dest.writeBytes(apk); onProgress(100) }
 }
 
 fun feedJson(code: Int, name: String, sha: String = "a".repeat(64), apk: String = "masroofi-$name.apk") =
@@ -125,7 +125,7 @@ class UpdateServiceTest {
     }
     @Test fun twoTapsStartOnlyOneDownload() = runBlocking {
         val info = UpdateInfo(7, "1.4.0", "masroofi-1.4.0.apk", "c".repeat(64))
-        val t = FakeTransport(apk = "x".toByteArray()); val s = svc(t)
+        val t = FakeTransport(apk = "x".toByteArray(), downloadDelayMs = 300); val s = svc(t)
         val a = async { s.update(info) }; val b = async { s.update(info) }
         a.await(); b.await()
         assertEquals(1, t.requested.count { it.endsWith("masroofi-1.4.0.apk") })

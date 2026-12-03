@@ -124,4 +124,10 @@ class ReviewRegressionTest {
         assertFalse(com.masroofi.app.update.UpdatePolicy.isAllowed(base + "%2e%2e/%2e%2e/OtherRepo/x.apk"))
         assertFalse(com.masroofi.app.update.UpdatePolicy.isAllowed(base + ".%2E/x.apk"))
     }
+
+    @Test fun pastedTemplatePatternsAreChecked() {
+        com.masroofi.app.data.repo.RegexGuard.check("مبلغ[:\\s]*(\\d+)")
+        assertThrows(IllegalArgumentException::class.java) { com.masroofi.app.data.repo.RegexGuard.check("(a|aa)+$") }
+        assertThrows(IllegalArgumentException::class.java) { com.masroofi.app.data.repo.RegexGuard.check("x".repeat(500)) }
+    }
 }

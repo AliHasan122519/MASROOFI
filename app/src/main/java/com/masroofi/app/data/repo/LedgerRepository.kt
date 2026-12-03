@@ -74,20 +74,20 @@ class LedgerRepository(private val db: AppDatabase, private val clock: () -> Lon
         val id = accounts.insert(
             AccountEntity(
                 userId = userId, bankCode = a.bankCode, bankName = a.bankName, name = a.name, type = a.type,
-                last4 = a.last4?.takeIf { it.isNotBlank() }, currency = a.currency, openingBalance = a.openingBalance,
+                last4 = a.last4?.filter { it.isDigit() }?.takeIf { it.length >= 4 }?.takeLast(5), currency = a.currency, openingBalance = a.openingBalance,
                 currentBalance = a.openingBalance, lastUpdatedAt = now, createdAt = now, colorArgb = a.colorArgb,
                 includeInTotal = a.includeInTotal, isSavings = a.isSavings, creditLimit = a.creditLimit
             )
         )
         txs.insertHistory(BalanceHistoryEntity(accountId = id, delta = a.openingBalance, balanceBefore = 0, balanceAfter = a.openingBalance, reason = "OPENING", at = now))
-        a.cardLast4s.filter { it.length in 4..6 && it.all(Char::isDigit) }.distinct().forEach { accounts.insertCard(CardEntity(accountId = id, last4 = it, createdAt = now)) }
+        a.cardLast4s.filter { it.length in 4..6 && it.all(Char::isDigit) }.map { it.takeLast(5) }.distinct().forEach { accounts.insertCard(CardEntity(accountId = id, last4 = it, createdAt = now)) }
         id
     }
 
     suspend fun addCard(accountId: Long, rawLast4: String, network: String = "MADA", label: String = "") {
         val last4 = com.masroofi.app.core.ArabicText.normalizeDigits(rawLast4)
         require(last4.length in 4..6 && last4.all { it.isDigit() }) { "اكتب آخر 4 أو 5 أرقام من البطاقة فقط" }
-        accounts.insertCard(CardEntity(accountId = accountId, last4 = last4, network = network, label = label, createdAt = clock()))
+        accounts.insertCard(CardEntity(accountId = accountId, last4 = last4.takeLast(5), network = network, label = label, createdAt = clock()))
     }
 
     // ------------------------------------------------------------------ posting

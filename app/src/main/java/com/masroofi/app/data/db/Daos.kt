@@ -69,6 +69,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id=:id") suspend fun get(id: Long): TransactionEntity?
     @Query("SELECT * FROM transactions WHERE id=:id") fun observe(id: Long): Flow<TransactionEntity?>
     @Query("SELECT * FROM transactions WHERE fingerprint=:fp LIMIT 1") suspend fun byFingerprint(fp: String): TransactionEntity?
+    /** same account, direction and amount within a few minutes: the same operation seen through another channel (SMS and bank app) */
+    @Query("SELECT * FROM transactions WHERE accountId=:accountId AND direction=:dir AND amount=:amount AND status IN ('POSTED','PENDING') AND reversedById IS NULL AND occurredAt BETWEEN :from AND :to LIMIT 1")
+    suspend fun similarNearby(accountId: Long, dir: TxDirection, amount: Long, from: Long, to: Long): TransactionEntity?
     @Query("SELECT * FROM transactions ORDER BY occurredAt DESC, id DESC LIMIT :limit") fun observeRecent(limit: Int): Flow<List<TransactionEntity>>
     @Query("SELECT * FROM transactions WHERE accountId=:accountId ORDER BY occurredAt DESC, id DESC LIMIT :limit") fun observeForAccount(accountId: Long, limit: Int): Flow<List<TransactionEntity>>
     @Query("SELECT * FROM transactions WHERE accountId=:accountId ORDER BY occurredAt, id") suspend fun allForAccount(accountId: Long): List<TransactionEntity>

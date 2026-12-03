@@ -140,6 +140,9 @@ class NotificationIngestor(
                 val fp = Fingerprint.byFields(bank, matched.id, dir, amount, parsed.merchant, occurredAt, if (hasTextTime) Fingerprint.MINUTE else Fingerprint.COARSE_BUCKET)
                 if (fingerprint == null) fingerprint = fp
                 txs.byFingerprint(fp)?.let { existing = it; dup = if (hasTextTime || !parsed.reference.isNullOrBlank()) DupState.HARD else DupState.SOFT }
+                // the same operation can arrive twice through different channels (bank SMS + bank app) with different wording:
+                // (when no reference number tells them apart) an identical amount on the same account within 3 minutes is held for the person instead of being added twice
+                if (existing == null && parsed.reference.isNullOrBlank()) txs.similarNearby(matched.id, dir, amount, occurredAt - 3 * 60_000L, occurredAt + 3 * 60_000L)?.let { existing = it; dup = DupState.SOFT }
             }
         }
 
