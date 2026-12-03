@@ -15,6 +15,7 @@ import com.masroofi.app.data.db.AppDatabase
 import com.masroofi.app.data.repo.NoopCipher
 import com.masroofi.app.feedJson
 import com.masroofi.app.ui.screens.UpdateCard
+import com.masroofi.app.ui.screens.UpdateDialog
 import com.masroofi.app.ui.theme.MasroofiTheme
 import com.masroofi.app.update.UpdateService
 import kotlinx.coroutines.runBlocking
@@ -58,5 +59,15 @@ class UpdateUiTest {
         rule.onNodeWithTag("update-now").performClick(); settle()
         rule.onNodeWithTag("update-error").assertExists()
         rule.onNodeWithText("لا يطابق بصمة", substring = true).assertExists()
+    }
+
+    @Test fun newVersionPopsUpOverAnyScreenAndLaterHidesIt() {
+        rule.setContent { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { MasroofiTheme("light") { UpdateDialog(vm) } } }
+        settle(); rule.onNodeWithTag("update-dialog").assertDoesNotExist()
+        runBlocking { c.updates.check(silent = true) }; settle()
+        rule.onNodeWithTag("update-dialog").assertExists()
+        rule.onNodeWithTag("update-now").assertExists()
+        rule.onNodeWithText("لاحقاً").performClick(); settle()
+        rule.onNodeWithTag("update-dialog").assertDoesNotExist()
     }
 }

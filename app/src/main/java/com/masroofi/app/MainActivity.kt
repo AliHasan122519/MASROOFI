@@ -52,7 +52,7 @@ class MainActivity : FragmentActivity() {
         applySecureFlag()
         if (stoppedAt > 0 && pin.lockEnabled && System.currentTimeMillis() - stoppedAt >= pin.lockTimeoutSeconds * 1000L) { lockedState = true; (application as MasroofiApp).sessionUnlocked = false }
         stoppedAt = 0
-        vm.autoCheckUpdate()          // at most once per 12 hours, only while the app is open
+        vm.autoCheckUpdate()          // at most once per 10 minutes, only while the app is open
         // if the user already granted notification access but Android has not (re)bound the listener, ask it to reconnect
         runCatching {
             if (androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName))

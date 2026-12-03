@@ -75,3 +75,23 @@ fun UpdateCard(vm: AppViewModel, compact: Boolean, currentVersion: String? = nul
         }
     }
 }
+
+/**
+ * Shown over any screen the moment the app opens and a newer version exists: "يتوفر إصدار جديد" -> تحديث الآن -> download -> Android's
+ * confirm -> done. "لاحقاً" hides it until the app is opened again; the home banner stays so the person can still update.
+ */
+@Composable
+fun UpdateDialog(vm: AppViewModel) {
+    val state by vm.update.collectAsState()
+    var dismissedFor by remember { mutableStateOf<Int?>(null) }
+    val s = state
+    val offered = (s as? UpdateState.Available)?.info?.versionCode
+    val show = s.needsAttention() && !(s is UpdateState.Available && dismissedFor == offered)
+    if (!show) return
+    AlertDialog(
+        onDismissRequest = { if (s is UpdateState.Available) dismissedFor = offered },
+        confirmButton = {},
+        dismissButton = { if (s is UpdateState.Available) TextButton(onClick = { dismissedFor = offered }) { Text("لاحقاً") } },
+        text = { Box(Modifier.testTag("update-dialog")) { UpdateCard(vm, compact = true) } }
+    )
+}

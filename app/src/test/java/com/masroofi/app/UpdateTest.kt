@@ -84,12 +84,12 @@ class UpdateServiceTest {
         val t = FakeTransport(feedJson(7, "1.4.0")); svc(t).check()
         assertEquals(listOf(UpdatePolicy.FEED_URL), t.requested)
     }
-    @Test fun automaticCheckRunsAtMostEveryTwelveHoursAndIsSilent() = runBlocking {
+    @Test fun automaticCheckRunsAtMostEveryTenMinutesAndIsSilent() = runBlocking {
         val t = FakeTransport(feedJson(7, "1.4.0")); val s = svc(t)
         s.autoCheckIfDue(); assertEquals(1, t.requested.size)
-        now += 3_600_000; s.autoCheckIfDue(); assertEquals(1, t.requested.size)         // 1 h later: not due
-        now += 12 * 3_600_000L; s.autoCheckIfDue(); assertEquals(2, t.requested.size)    // due again
-        val off = svc(FakeTransport(failWith = java.net.UnknownHostException())); now += 13 * 3_600_000L
+        now += 3 * 60_000L; s.autoCheckIfDue(); assertEquals(1, t.requested.size)         // 3 min later: not due
+        now += 12 * 60_000L; s.autoCheckIfDue(); assertEquals(2, t.requested.size)    // due again
+        val off = svc(FakeTransport(failWith = java.net.UnknownHostException())); now += 30 * 60_000L
         off.autoCheckIfDue(); assertTrue("an update found before is still offered while offline, a failed silent check shows no error", off.state.value is UpdateState.Available)
         val fresh = UpdateService(ApplicationProvider.getApplicationContext(), null, FakeTransport(failWith = java.net.UnknownHostException()), { 6 }, { "1.3.0" }, { now })
         fresh.autoCheckIfDue(); assertEquals("nothing known and offline: stays quiet", UpdateState.Idle, fresh.state.value)
@@ -118,7 +118,7 @@ class UpdateServiceTest {
 
     @Test fun anOfferedUpdateSurvivesAppRestartWithoutAskingTheNetwork() = runBlocking {
         svc(FakeTransport(feedJson(7, "1.4.0"))).autoCheckIfDue()
-        val t = FakeTransport(); val again = svc(t); again.autoCheckIfDue()          // new process, within the 12 h window
+        val t = FakeTransport(); val again = svc(t); again.autoCheckIfDue()          // new process, within the 10 min window
         assertTrue(again.state.value is UpdateState.Available); assertTrue(t.requested.isEmpty())
         val installedNow = svc(t, installed = 7); installedNow.autoCheckIfDue()      // after updating, the stale offer disappears
         assertEquals(UpdateState.Idle, installedNow.state.value)

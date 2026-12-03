@@ -77,6 +77,7 @@ private fun MainNav(vm: AppViewModel, onSecureChanged: () -> Unit) {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val showBar = route in tabs.map { it.route }
+    com.masroofi.app.ui.screens.UpdateDialog(vm)
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0),

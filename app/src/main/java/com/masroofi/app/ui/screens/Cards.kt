@@ -253,7 +253,7 @@ private fun LinkedView(vm: AppViewModel, nav: NavController, l: Linked, firstRun
             Text("ماذا يحدث الآن؟", style = MaterialTheme.typography.titleSmall)
             Text("• كل إشعار بنكي لهذه البطاقة (حوالة واردة، شراء، خصم، سحب) يُقرأ تلقائياً\n• يظهر المبلغ بوضوح: دخل أو خرج\n• يُصنَّف تلقائياً، وما لا يعرفه يضعه في «أخرى» بعد ثلاث مراجعات", style = MaterialTheme.typography.bodyMedium)
         }
-        if (l.bankName != "نقدي") HistoryImportCard(vm, listOf(l.id))
+        if (l.bankName != "نقدي") HistoryImportCard(vm, listOf(l.id), auto = true)
         Button(onClick = { if (firstRun) onDone() else { nav.popBackStack(); nav.navigate(Routes.account(l.id)) } }, modifier = Modifier.fillMaxWidth().height(56.dp).testTag("linked-continue")) { Text(if (firstRun) "متابعة" else "عرض البطاقة") }
         OutlinedButton(onClick = onAnother, modifier = Modifier.fillMaxWidth().testTag("link-another")) { Text("ربط بطاقة أخرى") }
         Spacer(Modifier.height(24.dp))
@@ -262,7 +262,7 @@ private fun LinkedView(vm: AppViewModel, nav: NavController, l: Linked, firstRun
 
 /** Offers to read the card's past bank messages once (optional SMS permission), so the card starts with its recent history. */
 @Composable
-fun HistoryImportCard(vm: AppViewModel, accountIds: List<Long>) {
+fun HistoryImportCard(vm: AppViewModel, accountIds: List<Long>, auto: Boolean = false) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var busy by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf<com.masroofi.app.data.repo.ImportReport?>(null) }
@@ -270,6 +270,13 @@ fun HistoryImportCard(vm: AppViewModel, accountIds: List<Long>) {
     var denied by remember { mutableStateOf(false) }
     fun run() { busy = true; failed = false; denied = false; vm.importHistory(accountIds) { r -> busy = false; report = r; failed = r == null } }
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) run() else denied = true }
+    // right after linking a card the import starts by itself (asking for the SMS permission once); the person can still decline
+    LaunchedEffect(auto) {
+        if (auto && accountIds.isNotEmpty()) {
+            if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED) run()
+            else ask.launch(android.Manifest.permission.READ_SMS)
+        }
+    }
     SoftCard(modifier = Modifier.testTag("history-card")) {
         Text("استيراد عملياتك السابقة", style = MaterialTheme.typography.titleSmall)
         Text("يقرأ التطبيق مرة واحدة رسائل بنكك خلال آخر 90 يوماً، فتظهر لبطاقتك عملياتها السابقة ومصروفات الشهر فوراً. يطلب إذن قراءة الرسائل، ويقرأ رسائل البنوك المعروفة فقط التي تذكر أرقام بطاقتك، ولا يغادر شيء جهازك، ولا يُسحب أي مبلغ.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -42,7 +42,7 @@ class UpdateService(
     private val busy = AtomicBoolean(false)
 
     companion object {
-        const val CHECK_INTERVAL_MS = 12L * 60 * 60 * 1000
+        const val CHECK_INTERVAL_MS = 10L * 60 * 1000
         const val INSTALL_TIMEOUT_MS = 3L * 60 * 1000
         const val KEY_LAST_CHECK = "update_last_check"
         const val KEY_PENDING = "update_pending"
@@ -53,7 +53,7 @@ class UpdateService(
 
     private fun isBusy() = _state.value is UpdateState.Downloading || _state.value is UpdateState.Installing || _state.value is UpdateState.NeedPermission
 
-    /** Called when the app opens: shows an update found earlier without asking the network again, then at most one check per 12 hours. */
+    /** Called when the app opens: shows an update found earlier without asking the network again, then at most one check every 10 minutes (so a new version is offered the moment the app is opened). */
     suspend fun autoCheckIfDue() {
         restorePending()
         val last = settings?.getLong(KEY_LAST_CHECK, 0L) ?: 0L

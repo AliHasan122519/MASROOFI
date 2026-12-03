@@ -215,6 +215,7 @@ private fun PlanHero(plan: BudgetPlanner.Plan?, spentNoPlan: Long, count: Int, o
                 if (plan.available > 0) add("يومياً ${plan.dailyAllowance.sar()}")
             }.joinToString(" • ")
             if (extra.isNotEmpty()) Text(extra, color = Palette.GoldSoft, style = MaterialTheme.typography.bodyMedium)
+            if (plan.estimated) Text("دخلك الشهري التقريبي ${plan.pool.sar()} (متوسط عملياتك السابقة). اضغط ✎ لتعديله.", color = soft, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("income-estimated"))
             if (plan.balanceLimited) Text("الرصيد الفعلي في بطاقاتك أقل من متبقي الخطة، لذلك المتاح هو الرصيد.", color = soft, style = MaterialTheme.typography.bodySmall)
         }
     }

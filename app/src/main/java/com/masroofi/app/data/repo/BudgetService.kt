@@ -27,7 +27,10 @@ class BudgetService(
         val income = lite.filter { it.treatment == Treatment.INCOME }.sumOf { it.amount }
         val entered = accounts.sumOf { settings.getLong(SettingKeys.monthlyAmount(it.id), 0L).coerceAtLeast(0) }
         // if more money than the entered amount actually arrived this month (bonus, extra transfer) the plan grows with it
-        val pool = maxOf(entered, income)
+        // nothing entered: estimate the usual monthly income from the past months the app has seen (average of months that had income)
+        val estimate = if (entered > 0) 0L else estimatedMonthlyIncome(now)
+        val pool = maxOf(entered, income, estimate)
+        val estimated = entered == 0L && estimate > 0 && estimate >= income
 
         val net = lite.groupBy { it.categoryId }.mapValues { (_, l) ->
             l.filter { it.treatment == Treatment.EXPENSE }.sumOf { it.amount } - l.filter { it.treatment == Treatment.REFUND }.sumOf { it.amount }
@@ -58,7 +61,16 @@ class BudgetService(
                 spentByCategory = net.filterKeys { it != null }.mapKeys { it.key!! }, spentTotal = spentTotal.coerceAtLeast(0),
                 history = history, balance = balance, daysLeft = daysLeft
             )
-        )
+        )?.copy(estimated = estimated)
+    }
+
+    /** Average income of the last (up to) 3 finished months that had any income; 0 when the app has no such history. */
+    suspend fun estimatedMonthlyIncome(now: Long = clock()): Long {
+        val months = (1..3).map { back ->
+            val r = Periods.monthOffset(now, -back)
+            db.transactions().lite(r.from, r.to).filter { it.treatment == Treatment.INCOME }.sumOf { it.amount }
+        }.filter { it > 0 }
+        return if (months.isEmpty()) 0L else months.sum() / months.size / 100 * 100
     }
 
     suspend fun monthlyAmount(accountId: Long): Long = settings.getLong(SettingKeys.monthlyAmount(accountId), 0L)
