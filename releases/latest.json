@@ -1,11 +1,10 @@
 {
-  "versionCode": 11,
-  "versionName": "1.4.4",
-  "apkUrl": "masroofi-1.4.4.apk",
-  "sha256": "aebce0e423ce21ad2192c8b686eb754c2d53e97a37d704eafee727069542ebdb",
+  "versionCode": 12,
+  "versionName": "1.4.5",
+  "apkUrl": "masroofi-1.4.5.apk",
+  "sha256": "2fa02d4fe08d8985f0926667ec77aae892180180ccb92f02f02028a80b9e37ea",
   "sizeBytes": 3219386,
   "notes": [
-    "تطبيق جديد بمعرّف جديد يُثبَّت بجانب القديم دون تعارض توقيع",
-    "توقيع v1+v2+v3 لأقصى توافق مع المثبّتات"
+    "شرح السماح بالإعدادات المقيّدة عند منع إذن الإشعارات"
   ]
 }

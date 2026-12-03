@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +91,10 @@ fun SettingsScreen(vm: AppViewModel, nav: NavController) {
                 Spacer(Modifier.height(8.dp))
                 LabeledRow("إذن الوصول للإشعارات (النظام)") { Pill(if (access) "ممنوح" else "غير ممنوح", if (access) Palette.Income else Palette.Expense) }
                 if (!access) Button({ ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, Modifier.fillMaxWidth()) { Text("منح الإذن من إعدادات النظام") }
+                if (!access) {
+                    Text("إن ظهرت رسالة «لأمانك هذا الإعداد غير متاح»: افتح معلومات التطبيق ← اضغط ⋮ أعلى الشاشة ← «السماح بالإعدادات المقيّدة» ← ثم فعّل الإذن. هذا قيد من أندرويد على التطبيقات المثبّتة من خارج المتجر.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton({ ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, Modifier.fillMaxWidth().testTag("restricted-settings")) { Text("فتح معلومات التطبيق (السماح بالإعدادات المقيّدة)") }
+                }
                 SwitchRow("تفعيل قراءة الإشعارات", if (!access) "يلزم منح الإذن أولاً" else null, listening && access, { vm.putBool(SettingKeys.LISTENING_ENABLED, it) }, enabled = access)
                 MenuRow(Icons.Rounded.Apps, "تطبيقات إضافية", if (monitored.isEmpty()) "تطبيقات البنوك المعروفة ورسائل SMS تُقرأ تلقائياً — أضف تطبيقاً آخر عند الحاجة" else "${monitored.size} تطبيق إضافي") { nav.navigate(Routes.MONITORED) }
                 SwitchRow("التسجيل التلقائي للعمليات المؤكدة", "إيقافه يجعل كل عملية تنتظر مراجعتك قبل تعديل الرصيد", st.bool(SettingKeys.AUTO_POST, true), { vm.putBool(SettingKeys.AUTO_POST, it) })
