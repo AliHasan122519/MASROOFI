@@ -22,11 +22,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.masroofi.app"
+        applicationId = "com.masroofi.tracker"   // new id: installs next to (never over) any older copy, so no signature conflict is possible
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.4.3"
+        versionCode = 11
+        versionName = "1.4.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("ar")
 
@@ -42,6 +42,7 @@ android {
                 storePassword = keystoreProps.getProperty("storePassword")
                 keyAlias = keystoreProps.getProperty("keyAlias")
                 keyPassword = keystoreProps.getProperty("keyPassword")
+                enableV1Signing = true; enableV2Signing = true; enableV3Signing = true   // every installer generation can read it
             }
         }
     }
