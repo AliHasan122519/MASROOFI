@@ -82,6 +82,8 @@ fun SettingsScreen(vm: AppViewModel, nav: NavController) {
     val listening = st.bool(SettingKeys.LISTENING_ENABLED, true)
     ScreenScaffold("الإعدادات", onBack = { nav.popBackStack() }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SectionTitle("تحديث التطبيق")
+            UpdateCard(vm, compact = false, currentVersion = com.masroofi.app.BuildConfig.VERSION_NAME)
             SectionTitle("قراءة إشعارات البنوك")
             SoftCard {
                 Text("يعمل في الخلفية دون فتح التطبيق وبلا أي استهلاك يُذكر للبطارية: يستلم الإشعار من النظام لحظة وصوله فقط. يقرأ إشعارات تطبيقات البنوك المعروفة ورسائل البنوك فقط، ويعالجها على جهازك دون إرسالها لأي خادم. رسائل OTP لا تُحفظ إطلاقاً.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

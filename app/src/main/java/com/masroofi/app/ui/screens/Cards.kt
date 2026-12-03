@@ -183,7 +183,7 @@ fun AddAccountScreen(vm: AppViewModel, nav: NavController, firstRun: Boolean = f
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("digits"), shape = MaterialTheme.shapes.small,
                         isError = digitsErr != null, supportingText = { Text(digitsErr ?: "هذه الأرقام تكفي للتعرّف على إشعاراتك، لكن لا يمكن التحقق منها.") }
                     )
-                    Text("🔒 التطبيق للقراءة والتتبع فقط: لا يسحب ولا يحوّل ولا يدفع أي مبلغ من بطاقتك، ولا يملك صلاحية الإنترنت أصلاً. رقم البطاقة يُفحص في الذاكرة ثم يُنسى ويُحفظ آخر 4 أرقام فقط. لا تُدخل أبداً CVV ولا الرقم السري. الشاشة محمية من لقطات الشاشة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("🔒 التطبيق للقراءة والتتبع فقط: لا يسحب ولا يحوّل ولا يدفع أي مبلغ من بطاقتك، وبياناتك لا تغادر جهازك أبداً (الإنترنت يُستخدم لتحديث التطبيق فقط). رقم البطاقة يُفحص في الذاكرة ثم يُنسى ويُحفظ آخر 4 أرقام فقط. لا تُدخل أبداً CVV ولا الرقم السري. الشاشة محمية من لقطات الشاشة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     DropdownField("نوع البطاقة", AccountType.entries.filter { it != AccountType.CASH }, type, { it.arabic }, { type = it })
                 }
                 OutlinedTextField(name, { name = it.take(40) }, label = { Text("اسم للبطاقة (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small)

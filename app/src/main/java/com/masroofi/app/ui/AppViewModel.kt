@@ -107,6 +107,11 @@ class AppViewModel @JvmOverloads constructor(app: Application, container: AppCon
         if (balanceUnknown) c.settings.putBool(SettingKeys.baselinePending(id), true)
         onDone(id)
     }
+    val update = c.updates.state
+    fun checkUpdate() = launch { c.updates.check() }
+    fun autoCheckUpdate() = launch { c.updates.autoCheckIfDue() }
+    fun startUpdate(info: com.masroofi.app.update.UpdateInfo) = launch { c.updates.update(info) }
+    fun resumeUpdateInstall() = c.updates.resumeInstall()
     fun rememberNetwork(accountId: Long, network: String) = launch { c.settings.put(SettingKeys.cardNetwork(accountId), network) }
     /** User states the real balance now (e.g. for a card whose balance was left empty). */
     fun setBalance(accountId: Long, balance: Long) = launch {

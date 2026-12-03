@@ -43,6 +43,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
     val cats by vm.categories.collectAsState()
     val settings by vm.settings.collectAsState()
     val review by vm.reviewCount.collectAsState()
+    val updateState by vm.update.collectAsState()
     val unread by vm.unread.collectAsState()
     val accounts by vm.accounts.collectAsState()
     val recent by vm.recentTx.collectAsState()
@@ -88,6 +89,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
             if (accounts.isEmpty()) item {
                 SoftCard { EmptyState(Icons.Rounded.CreditCard, "أضف بطاقتك أولاً", "اكتب آخر 4 أو 5 أرقام من بطاقتك ليتعرّف التطبيق على إشعارات البنك.", "إضافة بطاقة", { nav.navigate(Routes.ADD_ACCOUNT) }) }
             } else {
+                if (updateState.needsAttention()) item { UpdateCard(vm, compact = true) }
                 item { PlanHero(plan, sum?.netExpense ?: 0L, sum?.txCount ?: 0, onEdit = { nav.navigate(Routes.AMOUNTS) }) }
                 if (!access) item {
                     SoftCard(onClick = { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, modifier = Modifier.testTag("access-card")) {

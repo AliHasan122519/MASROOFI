@@ -8,20 +8,38 @@ import java.io.File
 class SafetyTest {
     private val main = File("src/main")
 
-    @Test fun manifestDeclaresNoNetworkOrPaymentPermissions() {
+    @Test fun manifestDeclaresNoPaymentOrDataPermissions() {
         val m = File(main, "AndroidManifest.xml").readText()
         val granted = Regex("<uses-permission\\s+android:name=\"([^\"]+)\"([^>]*)/>").findAll(m)
             .filter { !it.groupValues[2].contains("tools:node=\"remove\"") }.map { it.groupValues[1] }.toList()
-        listOf("INTERNET", "SEND_SMS", "RECEIVE_SMS", "READ_SMS", "CALL_PHONE", "READ_CONTACTS", "BIND_NFC_SERVICE", "NFC", "CAMERA", "ACCESS_FINE_LOCATION")
+        listOf("SEND_SMS", "RECEIVE_SMS", "READ_SMS", "CALL_PHONE", "READ_CONTACTS", "NFC", "CAMERA", "ACCESS_FINE_LOCATION", "READ_EXTERNAL_STORAGE", "READ_PHONE_STATE")
             .forEach { p -> assertTrue("must not request $p", granted.none { it.endsWith(".$p") }) }
-        assertTrue("INTERNET is explicitly removed even if a library asks for it", m.contains("android.permission.INTERNET\" tools:node=\"remove\""))
+        // the network exists only for app updates (see UpdatePolicy)
+        assertTrue(granted.any { it.endsWith(".INTERNET") })
     }
 
-    @Test fun sourceHasNoNetworkOrPaymentCode() {
-        val banned = listOf("java.net.", "okhttp", "HttpURLConnection", "retrofit", "WebView", "android.nfc", "HostApduService", "SmsManager", "PaymentRequest", "GooglePay", "IsReadyToPayRequest")
-        val hits = main.walkTopDown().filter { it.extension == "kt" }.flatMap { f ->
-            val t = f.readText(); banned.filter { t.contains(it) }.map { "${f.name}: $it" }
+    @Test fun networkCodeLivesOnlyInTheUpdatePackage() {
+        val netTokens = listOf("java.net.", "okhttp", "HttpURLConnection", "retrofit", "WebView", "URL(", "openConnection")
+        val outside = main.walkTopDown().filter { it.extension == "kt" && !it.path.contains("/update/") }.flatMap { f ->
+            val t = f.readText(); netTokens.filter { t.contains(it) }.map { "${f.name}: $it" }
         }.toList()
+        assertTrue("network code outside update/: $outside", outside.isEmpty())
+        // the whole app talks to exactly one host
+        val urls = main.walkTopDown().filter { it.extension == "kt" }.flatMap { f -> Regex("https?://[A-Za-z0-9._-]+").findAll(f.readText()).map { it.value } }
+            .filter { !it.startsWith("http://schemas.openxmlformats.org") }.toSet()   // XML namespace names in the Excel export, never fetched
+        assertTrue("only the update host may appear as a literal URL: $urls", urls.all { it == "https://raw.githubusercontent.com" })
+        assertEquals("raw.githubusercontent.com", com.masroofi.app.update.UpdatePolicy.HOST)
+        assertTrue(com.masroofi.app.update.UpdatePolicy.FEED_URL.startsWith("https://raw.githubusercontent.com/AliHasan122519/MASROOFI/"))
+        assertFalse("feed url carries no query", com.masroofi.app.update.UpdatePolicy.FEED_URL.contains("?"))
+        val transport = File(main, "java/com/masroofi/app/update/UpdateTransport.kt").readText()
+        assertTrue("redirects off", transport.contains("instanceFollowRedirects = false"))
+        assertTrue("every request is checked against the policy", transport.contains("UpdatePolicy.isAllowed(url)"))
+        assertFalse("no request bodies / data upload", transport.contains("outputStream") && transport.contains("doOutput"))
+    }
+
+    @Test fun noPaymentOrNfcCode() {
+        val banned = listOf("android.nfc", "HostApduService", "SmsManager", "PaymentRequest", "GooglePay", "IsReadyToPayRequest", "TelephonyManager")
+        val hits = main.walkTopDown().filter { it.extension == "kt" }.flatMap { f -> val t = f.readText(); banned.filter { t.contains(it) }.map { "${f.name}: $it" } }.toList()
         assertTrue("found: $hits", hits.isEmpty())
     }
 

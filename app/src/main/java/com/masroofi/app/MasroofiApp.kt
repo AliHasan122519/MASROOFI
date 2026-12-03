@@ -30,6 +30,8 @@ class AppContainer(val context: Context, val db: AppDatabase = AppDatabase.creat
     val reportBuilder = com.masroofi.app.export.ReportBuilder(db, reports)
     val exporter = com.masroofi.app.export.Exporter(context)
     val backup = com.masroofi.app.backup.BackupService(context, db)
+    /** replaceable in tests (fake transport) */
+    var updates = com.masroofi.app.update.UpdateService(context, settings)
 
     suspend fun initialize() {
         classifier.seedDefaults()

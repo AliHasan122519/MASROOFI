@@ -1,4 +1,6 @@
-SHA-256  cdd7e9b6eec5f76c117d0ec96d045922520f34cb80bf44be912955ce25cb5ac4  masroofi-1.3.0.apk
-versionCode 6 / versionName 1.3.0 — signed with a local sideload key.
-Read-only tracker: no INTERNET permission, no payment/NFC/SMS-send code (SafetyTest). Card number is validated in memory only; last 4 digits stored.
-Tested: 145 tests (parser matrix per bank, 88-message Saudi corpus, card validator, link flow UI, real listener end-to-end). NOT tested on a physical phone or booted emulator.
+SHA-256  07cda028ac14c2a32edf532864ff114015f70db3ef497c68434004fdc2b5ebd4  masroofi-1.4.0.apk
+versionCode 7 / versionName 1.4.0 — signed with a local sideload key (same key as earlier versions, so it installs over them).
+Read-only tracker: no payment/NFC/SMS-send code (SafetyTest). Internet is used ONLY to check/download app updates from raw.githubusercontent.com (HTTPS, GET, no data sent).
+Card number is validated in memory only; last 4 digits stored.
+In-app update: latest.json (this folder) is what installed apps read. Regenerate with tools/publish_update.py after adding a new APK.
+Tested: full unit suite incl. update service + UI + safety tests, lint clean. NOT tested on a physical phone or booted emulator, and never against a real bank message.
