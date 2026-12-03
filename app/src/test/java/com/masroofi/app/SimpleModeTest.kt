@@ -142,8 +142,10 @@ class SimpleModeTest {
         assertEquals(650_000, runBlocking { env.db.accounts().get(a)!!.openingBalance })     // baseline = balance before this purchase
         assertFalse(runBlocking { env.settings.getBool(SettingKeys.baselinePending(a), true) })
         assertTrue(runBlocking { env.ledger.verifyIntegrity() }.isEmpty())
-        // from now on the normal cross-check applies: a wrong printed balance is held for review
-        assertEquals(CaptureStatus.NEEDS_REVIEW, env.notify(buy("HERFY", "10.00", "1234", "Z2", balance = "1.00")).status)
+        // later a different printed balance is recorded by itself and the app follows the bank (nothing is sent to review)
+        assertEquals(CaptureStatus.CONFIRMED, env.notify(buy("HERFY", "10.00", "1234", "Z2", balance = "1.00")).status)
+        assertEquals(100, env.balance(a))
+        assertTrue(runBlocking { env.ledger.verifyIntegrity() }.isEmpty())
     }
 
     @Test fun blank_balance_without_reported_balance_still_records_the_amount_without_guessing() {

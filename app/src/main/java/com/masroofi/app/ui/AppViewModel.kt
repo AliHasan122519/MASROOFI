@@ -57,6 +57,9 @@ class AppViewModel @JvmOverloads constructor(app: Application, container: AppCon
     val plan: StateFlow<com.masroofi.app.domain.budget.BudgetPlanner.Plan?> = month.flatMapLatest { r ->
         combine(db.transactions().observeLite(r.from, r.to), planInputs) { _, _ -> }.mapLatest { runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { c.budget.compute() } }.getOrNull() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    /** Spending per party and the income for a period (month or year), for the one page: no limits, only what happened. */
+    fun partyTotals(r: Periods.Range) = db.transactions().observePartyTotals(r.from, r.to)
+    fun incomeSum(r: Periods.Range) = db.transactions().observeSum(com.masroofi.app.domain.model.Treatment.INCOME, r.from, r.to)
     /** The one-page view: money split from what is actually on the cards. */
     val simplePlan: StateFlow<com.masroofi.app.domain.budget.BudgetPlanner.Plan?> = month.flatMapLatest { r ->
         combine(db.transactions().observeLite(r.from, r.to), planInputs) { _, _ -> }.mapLatest { runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { c.budget.compute(fromBalance = true) } }.getOrNull() }

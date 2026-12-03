@@ -107,6 +107,9 @@ interface TransactionDao {
     suspend fun expenseByCategory(from: Long, to: Long): List<CategoryTotal>
     @Query("SELECT merchant AS merchant, SUM(amount) AS total, COUNT(*) AS count FROM transactions WHERE $COUNTED AND treatment='EXPENSE' AND merchant IS NOT NULL AND merchant!='' AND occurredAt BETWEEN :from AND :to GROUP BY merchant ORDER BY total DESC LIMIT :limit")
     suspend fun topMerchants(from: Long, to: Long, limit: Int): List<MerchantTotal>
+    /** Spending per party (the shop / person / "سحب نقدي"), refunds taken off; the party is the merchant, or the title when the bank names none. */
+    @Query("SELECT COALESCE(NULLIF(merchant,''), title) AS merchant, SUM(CASE treatment WHEN 'EXPENSE' THEN amount WHEN 'REFUND' THEN -amount ELSE 0 END) AS total, COUNT(*) AS count FROM transactions WHERE $COUNTED AND treatment IN ('EXPENSE','REFUND') AND occurredAt BETWEEN :from AND :to GROUP BY COALESCE(NULLIF(merchant,''), title) HAVING total > 0 ORDER BY total DESC")
+    fun observePartyTotals(from: Long, to: Long): Flow<List<MerchantTotal>>
     @Query("SELECT occurredAt, amount, treatment, direction, categoryId, accountId, merchant FROM transactions WHERE $COUNTED AND occurredAt BETWEEN :from AND :to ORDER BY occurredAt")
     fun observeLite(from: Long, to: Long): Flow<List<TxLite>>
     @Query("SELECT occurredAt, amount, treatment, direction, categoryId, accountId, merchant FROM transactions WHERE $COUNTED AND occurredAt BETWEEN :from AND :to ORDER BY occurredAt")

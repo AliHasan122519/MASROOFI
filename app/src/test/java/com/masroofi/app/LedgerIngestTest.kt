@@ -6,6 +6,7 @@ import com.masroofi.app.domain.ledger.Reason
 import com.masroofi.app.domain.model.*
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -151,17 +152,38 @@ class LedgerIngestTest {
         assertEquals(500_000, env.balance(acc))
     }
 
-    @Test fun balance_mismatch_blocks_auto_post_and_can_be_aligned() {
-        // bank says balance is 6,425 after a 75 purchase => bank had 6,500 before, app has 5,000
+    @Test fun a_different_bank_balance_is_recorded_automatically_and_the_app_follows_the_bank() {
+        // bank says balance is 6,425 after a 75 purchase => the app (5,000) simply follows the bank, no review, nothing for the user to do
         val r = env.notify("شراء عبر نقاط البيع مبلغ: SAR 75.00 بطاقة: ***1234 لدى: STARBUCKS بتاريخ 15/06/25 09:00 الرصيد: 6,425.00 SAR")
-        assertEquals(CaptureStatus.NEEDS_REVIEW, r.status)
-        assertTrue(Reason.BALANCE_MISMATCH in r.reasons)
-        assertEquals(500_000, env.balance(acc))
-        runBlocking { env.ingestor.confirmReview(r.capturedId!!, acc, alignToReportedBalance = true) }
+        assertEquals(CaptureStatus.CONFIRMED, r.status)
+        assertTrue(r.reasons.isEmpty())
         assertEquals(642_500, env.balance(acc))
-        val kinds = txs().map { it.kind }
-        assertTrue(TxKind.BALANCE_ADJUSTMENT in kinds)
         assertTrue(integrity().isEmpty())
+        assertEquals(1, txs().count { it.kind == TxKind.POS_PURCHASE })
+    }
+
+    @Test fun a_negative_result_is_still_recorded_without_asking() {
+        val r = env.notify("شراء عبر نقاط البيع مبلغ: SAR 6,000.00 بطاقة: ***1234 لدى: PANDA بتاريخ 15/06/25 09:00")
+        assertEquals(CaptureStatus.CONFIRMED, r.status)
+        assertTrue(integrity().isEmpty())
+    }
+
+    @Test fun incoming_transfer_debit_and_cash_withdrawal_are_recorded_by_themselves_and_grouped_per_party() {
+        val rIn = env.notify(income); val rOut = env.notify(withdraw, advanceMs = 1000)
+        assertEquals(CaptureStatus.CONFIRMED, rIn.status); assertEquals(CaptureStatus.CONFIRMED, rOut.status)
+        assertTrue(rIn.reasons.isEmpty() && rOut.reasons.isEmpty())
+        assertEquals(622_500, env.balance(acc))               // the app follows the balance the bank printed
+        val parties = runBlocking { env.db.transactions().observePartyTotals(0, Long.MAX_VALUE).first() }
+        assertEquals(1, parties.size)                       // the cash withdrawal is one party; the incoming transfer is income, not spending
+        assertEquals(20_000L, parties[0].total)
+        assertEquals(150_000L, runBlocking { env.db.transactions().observeSum(com.masroofi.app.domain.model.Treatment.INCOME, 0, Long.MAX_VALUE).first() })
+        assertTrue(integrity().isEmpty())
+    }
+
+    @Test fun a_single_card_sms_with_no_card_number_is_recorded_without_review() {
+        val r = env.notify("خصم 30.00 SAR من حسابك لدى PANDA", sender = "AlRajhiBank")
+        assertEquals(CaptureStatus.CONFIRMED, r.status)
+        assertEquals(497_000, env.balance(acc))
     }
 
     @Test fun unknown_card_tail_needs_review() {

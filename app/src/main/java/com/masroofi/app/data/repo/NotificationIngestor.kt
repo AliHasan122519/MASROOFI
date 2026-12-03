@@ -184,7 +184,9 @@ class NotificationIngestor(
         if (!autoPost && v.status == CaptureStatus.CONFIRMED) v = v.copy(status = CaptureStatus.NEEDS_REVIEW, effect = Effect.NONE)
         // anyone can send an SMS that mimics a bank: without a card/account tail it is never posted on its own
         if (v.status == CaptureStatus.CONFIRMED && (raw.packageName in com.masroofi.app.notification.MasroofiNotificationListener.SMS_PACKAGES || raw.packageName == HistoryImporter.IMPORT_PACKAGE) &&
-            parsed.cardLast4 == null && parsed.accountLast4 == null) {
+            parsed.cardLast4 == null && parsed.accountLast4 == null &&
+            // a bank-sender SMS with no digits is still taken when it can only mean the person's single card at that bank
+            views.count { it.bankCode == v.account?.bankCode } != 1) {
             v = v.copy(status = CaptureStatus.NEEDS_REVIEW, effect = Effect.NONE, reasons = (v.reasons + Reason.SMS_WITHOUT_CARD).distinct())
         }
 
@@ -218,6 +220,7 @@ class NotificationIngestor(
                     }
                     is PostResult.Posted -> {
                         finish(cap, CaptureStatus.CONFIRMED, emptyList(), parsed, res.tx.id, acc.id)
+                        v.alignBalanceTo?.let { ledger.adoptBaseline(acc.id, it) }     // the bank's own balance wins over ours
                         // auto-detect an internal transfer between two of the user's own accounts
                         val cp = ledger.findTransferCounterpart(res.tx)
                         if (cp.size == 1) ledger.linkAsTransfer(res.tx.id, cp[0].id, "AUTO")

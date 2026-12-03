@@ -57,7 +57,9 @@ data class Verification(
     val account: AccountView?,
     val effect: Effect,
     val balanceVerified: Boolean = false,
-    val expectedBalance: Long? = null
+    val expectedBalance: Long? = null,
+    /** the bank printed a balance different from ours: the operation is still recorded and the balance is set to the bank's figure */
+    val alignBalanceTo: Long? = null
 )
 
 /**
@@ -154,18 +156,18 @@ object VerificationEngine {
         // Stage 4: balance cross-check
         var verified = false
         var expected: Long? = null
+        var align: Long? = null
         if (account != null && p.direction != null) {
             expected = Money.add(account.balance, p.direction.sign * amount)
             val reported = p.balanceAfterHalalas
             if (!account.baselineKnown) {
                 // starting balance unknown: nothing to cross-check against; the first reported balance becomes the baseline
             } else if (reported != null && account.type != AccountType.CREDIT_CARD) {
-                if (reported == expected) verified = true else review += Reason.BALANCE_MISMATCH
-            } else if (reported == null && expected < 0 && account.type != AccountType.CREDIT_CARD) {
-                review += Reason.NEGATIVE_BALANCE
+                // the bank's own figure wins: a difference never holds the operation back, the balance is simply set to what the bank says
+                if (reported == expected) verified = true else align = reported
             }
         }
         if (review.isNotEmpty()) return Verification(CaptureStatus.NEEDS_REVIEW, review.distinct(), account, Effect.NONE, false, expected)
-        return Verification(CaptureStatus.CONFIRMED, emptyList(), account, Effect.APPLY, verified, expected)
+        return Verification(CaptureStatus.CONFIRMED, emptyList(), account, Effect.APPLY, verified, expected, align)
     }
 }

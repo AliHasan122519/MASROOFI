@@ -224,7 +224,7 @@ class AppRootFlowTest {
         // home
         rule.onNodeWithTag("one-page").assertExists()          // the whole app is one page
         rule.onNodeWithTag("balance").assertExists()
-        rule.onNodeWithTag("row-المطاعم").assertExists()
+        rule.onNodeWithTag("no-parties").assertExists()
         shot("flow_2_home")
         val acc = runBlocking { c.db.accounts().active() }
         assertEquals(1, acc.size); assertEquals("1111", acc[0].last4); assertEquals(100_000L, acc[0].openingBalance)
@@ -233,7 +233,7 @@ class AppRootFlowTest {
         val r = runBlocking { c.ingestor.ingest(RawMessage("com.google.android.apps.messaging", "AlRajhiBank", "شراء عبر نقاط البيع\nمبلغ: SAR 75.00\nبطاقة: ***1111\nلدى: STARBUCKS\nرقم المرجع: F1\nالرصيد: 925.00 SAR", System.currentTimeMillis(), "f1")) }
         assertEquals(CaptureStatus.CONFIRMED, r.status)
         settle()
-        rule.onNodeWithTag("row-المطاعم").assertExists()       // the café purchase shows under "restaurants"
+        rule.onNodeWithTag("party-STARBUCKS").assertExists()   // the purchase shows under its own party
         shot("flow_3_home_with_cafe")
         assertEquals(92_500L, runBlocking { c.db.accounts().get(acc[0].id)!!.currentBalance })
         // an unknown merchant lands in the "other" list

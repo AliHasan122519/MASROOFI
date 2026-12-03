@@ -18,6 +18,7 @@ import com.masroofi.app.data.repo.NoopCipher
 import com.masroofi.app.domain.model.AccountType
 import com.masroofi.app.ui.screens.OnePageScreen
 import com.masroofi.app.ui.theme.MasroofiTheme
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -41,7 +42,7 @@ class OnePageUiTest {
     @Before fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         c = AppContainer(app, Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).allowMainThreadQueries().build(), NoopCipher)
-        runBlocking { c.classifier.seedDefaults() }
+        runBlocking { c.initialize() }
         vm = AppViewModel(app, c)
     }
     @After fun tearDown() { c.db.close() }
@@ -57,10 +58,28 @@ class OnePageUiTest {
 
     @Test fun withoutACardItAsksToLinkOne() { show(); settle(); rule.onNodeWithText("ربط بطاقة").assertExists(); rule.onNodeWithTag("balance").assertDoesNotExist() }
 
-    @Test fun balanceAndTheSplitAreAllOnOnePage() {
-        card(5_000); show(); settle()
+    @Test fun balanceAndTheSpendingPerPartyAreAllOnOnePage() {
+        val id = card(5_000)
+        runBlocking {
+            for ((i, m) in listOf("STARBUCKS" to 2_000L, "PANDA" to 3_000L, "STARBUCKS" to 1_500L).withIndex()) {
+                val r = c.ingestor.ingest(com.masroofi.app.domain.parser.RawMessage("com.google.android.apps.messaging", "AlRajhiBank", "شراء عبر نقاط البيع\nمبلغ: SAR ${m.second / 100}.00\nبطاقة: ***1234\nلدى: ${m.first}\nرقم المرجع: P$i", System.currentTimeMillis() - i * 1000, "p$i"))
+                assertEquals("${r.status} ${r.reasons}", com.masroofi.app.domain.model.CaptureStatus.CONFIRMED, r.status)
+            }
+        }
+        show(); settle()
         rule.onNodeWithTag("balance").assertExists()
-        listOf("المطاعم", "المقاضي", "الأغراض", "الفواتير", "المواصلات", "أخرى", "الادخار").forEach { rule.onNodeWithTag("row-$it").assertExists() }
+        rule.onNodeWithTag("spent-total").assertExists()
+        rule.onNodeWithTag("income-total").assertExists()
+        val parties = runBlocking { c.db.transactions().observePartyTotals(0, Long.MAX_VALUE).first() }
+        assertEquals(2, parties.size)                       // per party, merged: STARBUCKS twice = one row
+        parties.forEach { rule.onNodeWithTag("party-${it.merchant}").assertExists() }
+        assertEquals(6_500L, parties.sumOf { it.total })
+        // no limits, no savings split anywhere
+        listOf("row-الادخار", "row-المطاعم").forEach { rule.onNodeWithTag(it).assertDoesNotExist() }
+        // the year view works too
+        rule.onNodeWithTag("period-year").performClick(); settle()
+        parties.forEach { rule.onNodeWithTag("party-${it.merchant}").assertExists() }
+        assertTrue(id > 0)
     }
 
     @Test fun unknownBalanceIsNeverInventedAndCanBeTyped() {
@@ -69,6 +88,6 @@ class OnePageUiTest {
         rule.onNodeWithTag("edit-balance").performClick(); settle()
         rule.onNodeWithTag("balance-field").performTextInput("50"); rule.onNodeWithTag("balance-save").performClick(); settle()
         rule.onNodeWithTag("balance").assertExists()
-        rule.onNodeWithTag("row-الادخار").assertExists()
+        rule.onNodeWithTag("no-parties").assertExists()
     }
 }

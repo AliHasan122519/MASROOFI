@@ -20,7 +20,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation.NavController
 import com.masroofi.app.data.repo.SettingKeys
-import com.masroofi.app.domain.budget.SimpleSplit
+import com.masroofi.app.core.Periods
 import com.masroofi.app.domain.model.AccountType
 import com.masroofi.app.ui.AppViewModel
 import com.masroofi.app.ui.components.*
@@ -28,13 +28,12 @@ import com.masroofi.app.ui.nav.Routes
 import com.masroofi.app.ui.theme.Palette
 
 /**
- * The whole app on ONE page, no scrolling in normal use: the money on the card (read automatically from the bank's messages, or typed once),
- * split into plain headings (restaurants, groceries, things, bills, transport, other) with what is spent and what is left, and the rest saved.
- * Everything else (cards, operations, reports, settings) hides behind the small menu.
+ * The whole app on ONE page: the money on the card (read automatically from the bank's messages, or typed once) and what was spent on each
+ * party (shop, person, cash withdrawal) this month or this year. No limits, no plans: only what really happened. Every incoming transfer,
+ * debit and withdrawal is recorded by itself. Everything else (cards, operations, reports, settings) hides behind the small menu.
  */
 @Composable
 fun OnePageScreen(vm: AppViewModel, nav: NavController) {
-    val plan by vm.simplePlan.collectAsState()
     val accounts by vm.accounts.collectAsState()
     val st by vm.settings.collectAsState()
     val review by vm.reviewCount.collectAsState()
@@ -46,12 +45,16 @@ fun OnePageScreen(vm: AppViewModel, nav: NavController) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refreshAccess() }
     var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
+    var yearly by remember { mutableStateOf(false) }
+    val range = remember(yearly) { if (yearly) Periods.year(System.currentTimeMillis()) else Periods.month(System.currentTimeMillis()) }
+    val parties by remember(range) { vm.partyTotals(range) }.collectAsState(emptyList())
+    val income by remember(range) { vm.incomeSum(range) }.collectAsState(0L)
 
     // the balance is "known" only for cards whose starting point is not still pending (a made-up number is never shown)
     val money = accounts.filter { it.includeInTotal && it.type != AccountType.CREDIT_CARD }
     val pendingIds = money.filter { st[SettingKeys.baselinePending(it.id)] == "1" }.map { it.id }.toSet()
     val known = money.filter { it.id !in pendingIds }
-    val balance: Long? = plan?.balance ?: if (known.isEmpty()) null else known.sumOf { it.currentBalance }
+    val balance: Long? = if (known.isEmpty()) null else known.sumOf { it.currentBalance }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp).verticalScroll(rememberScrollState()).testTag("one-page"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -67,7 +70,7 @@ fun OnePageScreen(vm: AppViewModel, nav: NavController) {
         }
 
         if (accounts.isEmpty()) {
-            SoftCard { EmptyState(Icons.Rounded.CreditCard, "اربط بطاقتك", "اختر البنك واكتب آخر أرقام البطاقة، وسيظهر رصيدك وتوزيعه هنا.", "ربط بطاقة", { nav.navigate(Routes.ADD_ACCOUNT) }) }
+            SoftCard { EmptyState(Icons.Rounded.CreditCard, "اربط بطاقتك", "اختر البنك واكتب آخر أرقام البطاقة، وسيظهر رصيدك وما صرفته على كل جهة هنا.", "ربط بطاقة", { nav.navigate(Routes.ADD_ACCOUNT) }) }
             return@Column
         }
 
@@ -105,19 +108,27 @@ fun OnePageScreen(vm: AppViewModel, nav: NavController) {
             }
         }
 
-        val p = plan
-        if (p != null) {
-            val v = SimpleSplit.build(p)
-            Text("توزيع رصيدك", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            v.rows.forEach { r -> SplitRow(r.name, r.limit, r.spent, r.pct, r.over) }
-            // what is left after the headings is saved
-            Row(Modifier.fillMaxWidth().testTag("row-${SimpleSplit.SAVINGS}"), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Savings, null, tint = Palette.Income); Spacer(Modifier.width(8.dp))
-                Text(SimpleSplit.SAVINGS, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                MoneyText(v.savings, sizeSp = 18, color = Palette.Income)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!yearly, { yearly = false }, label = { Text("هذا الشهر") }, modifier = Modifier.testTag("period-month"))
+            FilterChip(yearly, { yearly = true }, label = { Text("هذه السنة") }, modifier = Modifier.testTag("period-year"))
+        }
+        val spent = parties.sumOf { it.total }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("صرفت", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MoneyText(spent, sizeSp = 24, color = Palette.Expense, modifier = Modifier.testTag("spent-total"))
             }
-        } else if (balance == null) {
-            SoftCard { Text("بعد معرفة رصيدك يوزّعه التطبيق هنا على المطاعم والمقاضي والأغراض وغيرها، والباقي ادخار.", style = MaterialTheme.typography.bodyMedium) }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("دخل", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MoneyText(income, sizeSp = 24, color = Palette.Income, modifier = Modifier.testTag("income-total"))
+            }
+        }
+        if (parties.isEmpty()) Text("ستظهر هنا الجهات التي صرفت عليها فور وصول أول عملية من بنكك.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("no-parties"))
+        else {
+            val top = parties.take(7)
+            val rest = parties.drop(7)
+            top.forEach { PartyRow(it.merchant ?: "أخرى", it.total, it.count, spent) }
+            if (rest.isNotEmpty()) PartyRow("جهات أخرى (${rest.size})", rest.sumOf { it.total }, rest.sumOf { it.count }, spent)
         }
 
         if (uncategorized > 0) TextButton({ nav.navigate(Routes.UNCATEGORIZED) }, Modifier.fillMaxWidth().testTag("uncat-link")) { Text("$uncategorized عملية تحتاج تصنيفك") }
@@ -126,18 +137,16 @@ fun OnePageScreen(vm: AppViewModel, nav: NavController) {
 }
 
 @Composable
-private fun SplitRow(name: String, limit: Long, spent: Long, pct: Int, over: Boolean) {
-    Column(Modifier.fillMaxWidth().testTag("row-$name")) {
+private fun PartyRow(name: String, total: Long, count: Int, all: Long) {
+    Column(Modifier.fillMaxWidth().testTag("party-$name")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            MoneyText(limit, sizeSp = 18)
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(if (count == 1) "عملية واحدة" else "$count عمليات", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            MoneyText(total, sizeSp = 18)
         }
         Spacer(Modifier.height(4.dp))
-        ProgressBar((pct / 100f).coerceIn(0f, 1f), color = budgetColor(pct), height = 8)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            if (over) "تجاوزت بـ ${(spent - limit).sar()}" else if (spent > 0) "صرفت ${spent.sar()} • متبقي ${(limit - spent).sar()}" else "لم تصرف شيئاً",
-            style = MaterialTheme.typography.labelSmall, color = if (over) Palette.Expense else MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        ProgressBar(if (all > 0) (total.toFloat() / all).coerceIn(0f, 1f) else 0f, height = 6)
     }
 }
