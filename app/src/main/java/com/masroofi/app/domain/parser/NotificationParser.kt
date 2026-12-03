@@ -37,9 +37,10 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
         g("salary", "(ايداع\\s*(الراتب|راتب)|راتب|رواتب|salary|payroll)", TxKind.SALARY),
         g("withdraw", "(سحب|صراف|\\batm\\b|cash\\s*withdraw|withdrawal)", TxKind.CASH_WITHDRAWAL),
         g("deposit_cash", "(ايداع\\s*نقدي|cash\\s*deposit|ايداع\\s*(عبر|بواسطه)\\s*(الصراف|جهاز))", TxKind.CASH_DEPOSIT),
-        g("transfer_in", "(حواله\\s*(وارده|واردة)|تحويل\\s*(وارد|وارده)|استلام\\s*(حواله|تحويل|مبلغ)|incoming\\s*(transfer|payment)|received\\s*(a\\s*)?(transfer|payment|from)|credited|تم\\s*ايداع|ايداع\\s*(حواله|تحويل)|وصلتك\\s*حواله|تم\\s*تحويل\\s*مبلغ\\s*الي\\s*حسابك)", TxKind.INCOMING_TRANSFER),
-        g("transfer_out", "(حواله\\s*(صادره|صادرة)|تحويل\\s*(صادر|صادره)|outgoing\\s*(transfer|payment)|transfer(red)?\\s*(sent|out|to)|sent\\s*(to|a\\s*transfer)|تم\\s*تحويل|ارسال\\s*(حواله|مبلغ)|حواله\\s*(الي|الى)|سداد\\s*حواله)", TxKind.OUTGOING_TRANSFER),
+        g("transfer_in", "(حواله(?:\\s+[^\\s]+){0,2}\\s+(?:وارده|واردة)|حواله\\s*(وارده|واردة)|تحويل\\s*(وارد|وارده)|استلام\\s*(حواله|تحويل|مبلغ)|incoming\\s*(transfer|payment)|received\\s*(a\\s*)?(transfer|payment|from)|credited|تم\\s*ايداع|ايداع\\s*(حواله|تحويل)|وصلتك\\s*حواله|تم\\s*تحويل\\s*مبلغ\\s*الي\\s*حسابك)", TxKind.INCOMING_TRANSFER),
+        g("transfer_out", "(حواله(?:\\s+[^\\s]+){0,2}\\s+(?:صادره|صادرة)|حواله\\s*(صادره|صادرة)|تحويل\\s*(صادر|صادره)|outgoing\\s*(transfer|payment)|transfer(red)?\\s*(sent|out|to)|sent\\s*(to|a\\s*transfer)|تم\\s*تحويل|ارسال\\s*(حواله|مبلغ)|حواله\\s*(الي|الى)|سداد\\s*حواله)", TxKind.OUTGOING_TRANSFER),
         g("bill", "(سداد|sadad|bill\\s*payment|فاتوره\\s*رقم)", TxKind.BILL_PAYMENT),
+        g("installment", "(قسط|اقساط|installment|\\bemi\\b)", TxKind.BILL_PAYMENT),
         g("deposit", "(ايداع|deposit)", TxKind.CASH_DEPOSIT),
         g("intl", "(دولي|دوليه|international|خارج\\s*المملكه|foreign|cross[- ]border)", TxKind.INTERNATIONAL_PURCHASE),
         g("online", "(انترنت|الانترنت|اونلاين|online|e-?commerce|الكتروني|internet|web\\s*purchase|apple\\s*pay.*online)", TxKind.ONLINE_PURCHASE),
@@ -176,9 +177,9 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
     private val curBefore = Regex("$currencyWord\\s{0,2}\\.?\\s{0,2}:?\\s{0,2}$", RegexOption.IGNORE_CASE)
 
     private val labelBalance = Regex(ArabicText.normalizeForMatch("(الرصيد|رصيدك|رصيد|balance|avl\\.?\\s*bal|available\\s*bal)"))
-    private val labelLimit = Regex(ArabicText.normalizeForMatch("(الحد\\s*(الائتماني|المتاح|الشهري|اليومي)?|حد\\s*(ائتماني)?|credit\\s*limit|limit|الحد)"))
+    private val labelLimit = Regex(ArabicText.normalizeForMatch("(المتبقي|المتبقيه|remaining|outstanding|الحد\\s*(الائتماني|المتاح|الشهري|اليومي)?|حد\\s*(ائتماني)?|credit\\s*limit|limit|الحد)"))
     private val labelFee = Regex(ArabicText.normalizeForMatch("(رسوم|عموله|fee|fees|vat|ضريبه)"))
-    private val labelAmount = Regex(ArabicText.normalizeForMatch("(بمبلغ|المبلغ|مبلغ|بقيمه|القيمه|قيمه|amount|amt|purchase\\s*of|(?:^|\\s)ب)\\s*$"))
+    private val labelAmount = Regex(ArabicText.normalizeForMatch("(بمبلغ|المبلغ|مبلغ|بقيمه|القيمه|قيمه|القسط|قسط|installment|amount|amt|purchase\\s*of|(?:^|\\s)ب)\\s*$"))
 
     private fun currencyOf(raw: String): String {
         val c = raw.trim().uppercase().replace(" ", "")
@@ -278,7 +279,7 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
 
     // ---------------------------------------------------------------- card / account
     private val tailRe = Regex("(?:\\*+|x{2,}|•+|\\.{3}|…)\\s*(\\d{4,6})(?!\\d|[.,٫]\\d)", RegexOption.IGNORE_CASE)
-    private val cardLabelRe = Regex(ArabicText.normalizeForMatch("(?:بطاقه|بطاقتك|بطاقه\\s*رقم|card|ending(?:\\s*(?:in|with))?|مدى|mada|visa|mastercard|ماستر|فيزا)\\s*(?:رقم|no\\.?|#|:|ب|\\s)*[*x•.…\\s:-]*(\\d{4,6})(?!\\d|[.,٫]\\d)"), RegexOption.IGNORE_CASE)
+    private val cardLabelRe = Regex(ArabicText.normalizeForMatch("(?:بطاقه|بطاقتك|بطاقه\\s*رقم|card|ending(?:\\s*(?:in|with))?|مدى|mada|visa|mastercard|ماستر|فيزا)\\s*(?:رقم|no\\.?|#|:|ب|\\s)*[*x•.…\\s:-]*(\\d{4,6})(?!\\d|[.,٫]\\d)|(?:^|\\s)(?:by|عبر|via|من|الى|الي|الي)\\s*[:：]\\s*[*x•]*(\\d{4,6})(?![\\d/.:-])|(?<![\\d*x•])(\\d{4,6})\\s*;\\s*(?:mada|مدى|visa|mastercard)"), RegexOption.IGNORE_CASE)
     private val acctLabelRe = Regex(ArabicText.normalizeForMatch("(?:حساب(?:ك|كم)?|acct|account|a/c|iban)\\s*(?:رقم|no\\.?|#|:|ب|\\s)*[*x•.…\\s:-]*(\\d{4,6})(?!\\d|[.,٫]\\d)"), RegexOption.IGNORE_CASE)
 
     private fun extractCardAndAccount(original: String, norm: String, ov: FieldPatternsDef): Pair<String?, String?> {
@@ -287,7 +288,7 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
         for (p in ov.card) card = card ?: runCatching { Regex(ArabicText.normalizeForMatch(p), RegexOption.IGNORE_CASE).find(norm)?.groupValues?.getOrNull(1) }.getOrNull()
         for (p in ov.account) acct = acct ?: runCatching { Regex(ArabicText.normalizeForMatch(p), RegexOption.IGNORE_CASE).find(norm)?.groupValues?.getOrNull(1) }.getOrNull()
         acct = acct ?: acctLabelRe.find(norm)?.groupValues?.get(1)
-        card = card ?: cardLabelRe.find(norm)?.groupValues?.get(1)
+        card = card ?: cardLabelRe.find(norm)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }
         if (card == null && acct == null) {
             val m = tailRe.find(norm)?.groupValues?.get(1)
             if (m != null) {
@@ -304,7 +305,7 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
         RegexOption.IGNORE_CASE
     )
     private val merchantStop = Regex(
-        "\\s*(?:\\n|\\r|\\||بتاريخ|بتأريخ|في\\s*\\d|في\\s*[:：]|on\\s+\\d|date|التاريخ|\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4}|\\d{1,2}:\\d{2}|رقم|ref|المرجع|الرصيد|balance|بطاقه|بطاقة|card|مبلغ|المبلغ|amount|sar|ر\\.?س|ريال|مدى|\\*{2,}|حساب|account)",
+        "\\s*(?:\\n|\\r|\\||بتاريخ|بتأريخ|في\\s*\\d|في\\s*[:：]|\\bon\\s+\\d|\\bdate\\b|التاريخ|\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4}|\\d{1,2}:\\d{2}|رقم|\\bref\\b|المرجع|الرصيد|\\bbalance\\b|بطاقه|بطاقة|\\bcard\\b|مبلغ|المبلغ|\\bamount\\b|\\bsar\\b|ر\\.?س|ريال|مدى|\\*{2,}|حساب|\\baccount\\b)",
         RegexOption.IGNORE_CASE
     )
 
@@ -314,7 +315,7 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
             if (!m.isNullOrBlank()) return clean(m)
         }
         // Prefer explicit merchant labels in priority order.
-        val labels = listOf("لدى", "عند", "المتجر", "التاجر", "merchant", "المستفيد", "اسم المستفيد", "beneficiary", "الجهة", "at", "من", "إلى", "الى", "الي", "to", "from")
+        val labels = listOf("لدى", "عند", "المتجر", "التاجر", "merchant", "المستفيد", "اسم المستفيد", "beneficiary", "الجهة", "لـ", "at", "من", "إلى", "الى", "الي", "to", "from")
         for (l in labels) {
             val re = Regex("(?:^|[\\s:،,\\n])" + Regex.escape(l) + "\\s*[:：-]?\\s*", RegexOption.IGNORE_CASE)
             for (m in re.findAll(text)) {

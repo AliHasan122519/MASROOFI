@@ -16,8 +16,11 @@ import com.masroofi.app.notification.MasroofiNotificationListener
  */
 object Scheduler {
     fun cancelLegacyPeriodic(context: Context) {
-        val wm = WorkManager.getInstance(context)
-        listOf("bill_reminders", "process_pending", "budget_check").forEach { wm.cancelUniqueWork(it) }
+        // never let housekeeping crash app start-up (e.g. WorkManager not ready)
+        runCatching {
+            val wm = WorkManager.getInstance(context)
+            listOf("bill_reminders", "process_pending", "budget_check").forEach { wm.cancelUniqueWork(it) }
+        }
     }
     fun runPendingNow(context: Context) {
         WorkManager.getInstance(context).enqueueUniqueWork("process_pending_now", ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<ProcessPendingWorker>().build())
