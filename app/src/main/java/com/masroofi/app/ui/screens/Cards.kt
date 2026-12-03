@@ -1,5 +1,6 @@
 package com.masroofi.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import kotlinx.coroutines.launch
 import com.masroofi.app.data.repo.NewAccount
+import com.masroofi.app.domain.card.CardValidator
 import com.masroofi.app.domain.model.*
 import com.masroofi.app.ui.AppViewModel
 import com.masroofi.app.ui.Banks
@@ -50,71 +52,206 @@ fun CardsScreen(vm: AppViewModel, nav: NavController) {
     }
 }
 
+/** What the person typed when linking, after validation. The full number never leaves this screen. */
+private data class Linked(val id: Long, val bankName: String, val network: CardValidator.Network?, val last4: String?, val expiry: String?, val balance: Long?, val name: String)
+
+private fun groupCard(raw: String): String = com.masroofi.app.domain.card.CardValidator.digitsOnly(raw).take(19).chunked(4).joinToString(" ")
+private fun groupExpiry(raw: String): String {
+    val d = com.masroofi.app.domain.card.CardValidator.digitsOnly(raw).take(4)
+    return if (d.length > 2) d.substring(0, 2) + "/" + d.substring(2) else d
+}
+
+/**
+ * Official-style card linking: 1) choose the bank, 2) enter the card, 3) the app recognises it (or says plainly it is not a card),
+ * then the card appears with its balance. The full number is checked in memory only; just the last digits are saved.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddAccountScreen(vm: AppViewModel, nav: NavController, firstRun: Boolean = false, onDone: () -> Unit = {}, onSkip: (() -> Unit)? = null) {
-    var bank by remember { mutableStateOf(Banks.list.first()) }
+    var bank by remember { mutableStateOf<com.masroofi.app.ui.BankInfo?>(null) }
+    var linked by remember { mutableStateOf<Linked?>(null) }
     var type by remember { mutableStateOf(AccountType.DEBIT_CARD) }
     var name by remember { mutableStateOf("") }
+    var fullMode by remember { mutableStateOf(true) }
+    var number by remember { mutableStateOf("") }
+    var expiry by remember { mutableStateOf("") }
     var digits by remember { mutableStateOf("") }
     var balance by remember { mutableStateOf("") }
     var monthly by remember { mutableStateOf("") }
     var submitted by remember { mutableStateOf(false) }
 
-    val isCash = type == AccountType.CASH
-    val opening = parseAmountInput(balance)
+    // card data must never end up in screenshots / the recents preview
+    val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    DisposableEffect(activity) {
+        activity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+
+    val isCash = bank?.code == "cash"
+    val check = if (!fullMode || isCash || number.isBlank()) null else CardValidator.validate(number, expiry.ifBlank { null })
+    val numberBad = (check as? CardValidator.Result.Bad)?.problem
+    // do not nag while the person is still typing a short number
+    val numberErr = when {
+        numberBad == null -> null
+        numberBad == CardValidator.Problem.BAD_LENGTH && CardValidator.digitsOnly(number).length < 15 && !submitted -> null
+        numberBad == CardValidator.Problem.BAD_EXPIRY && expiry.length < 5 && !submitted -> null
+        else -> numberBad.arabic
+    }
+    val ok = check as? CardValidator.Result.Ok
     val digitsErr = when {
-        isCash -> null
+        fullMode || isCash -> null
         digits.isEmpty() -> if (submitted) "اكتب آخر 4 أو 5 أرقام كما تظهر في رسالة البنك" else null
         digits.length !in 4..5 -> if (submitted || digits.length > 5) "اكتب 4 أو 5 أرقام" else null
         else -> null
     }
+    val opening = parseAmountInput(balance)
     val balErr = if (balance.isNotBlank() && opening == null) "مبلغ غير صحيح" else null
     val monthlyAmount = parseAmountInput(monthly)
     val monthlyErr = if (monthly.isNotBlank() && (monthlyAmount == null || monthlyAmount < 0)) "مبلغ غير صحيح" else null
 
-    ScreenScaffold("إضافة بطاقة", onBack = if (firstRun) null else ({ nav.popBackStack() })) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (firstRun) SoftCard {
-                Text("أضف بطاقتك وانتهى الأمر", style = MaterialTheme.typography.titleMedium)
-                Text("يكفي اختيار البنك وكتابة آخر 4 أو 5 أرقام من البطاقة كما تظهر في رسائل البنك. بعدها يتعرّف التطبيق على كل إشعار ويسجّل مبلغه ويصنّفه تلقائياً.", style = MaterialTheme.typography.bodyMedium)
-            }
-            DropdownField("البنك", Banks.list, bank, { it.name }, { bank = it; if (it.code == "cash") type = AccountType.CASH else if (type == AccountType.CASH) type = AccountType.DEBIT_CARD })
-            if (!isCash) OutlinedTextField(
-                digits, { digits = com.masroofi.app.core.ArabicText.normalizeDigits(it).filter { c -> c in '0'..'9' }.take(6) }, label = { Text("آخر 4 أو 5 أرقام من البطاقة") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("digits"), shape = MaterialTheme.shapes.small,
-                isError = digitsErr != null, supportingText = { Text(digitsErr ?: "هذه الأرقام فقط تكفي للتعرّف على بطاقتك. لا تُدخل الرقم كاملاً.") }
-            )
-            DropdownField("نوع البطاقة", AccountType.entries, type, { it.arabic }, { type = it })
-            OutlinedTextField(name, { name = it.take(40) }, label = { Text("اسم للبطاقة (اختياري)") }, placeholder = { Text(bank.name + if (digits.length >= 4) " ••••$digits" else "") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small)
-            AmountField(monthly, { monthly = it }, "المبلغ الذي يصل البطاقة شهرياً (اختياري)", Modifier.testTag("monthly"), error = monthlyErr)
-            Text("مثل الراتب أو المخصص الشهري. يوزّعه التطبيق على التصنيفات ويخبرك كم تصرف في كل تصنيف وكم تدّخر.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            AmountField(balance, { balance = it }, "الرصيد الحالي (اختياري)", allowNegative = type == AccountType.CREDIT_CARD, error = balErr)
-            Text("إن تركت الرصيد فارغاً فسيأخذه التطبيق تلقائياً من أول إشعار يذكر الرصيد، ولن يُحتسب شيء بالتخمين.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(
-                onClick = {
-                    submitted = true
-                    val digitsOk = isCash || digits.length in 4..5
-                    if (digitsOk && balErr == null && monthlyErr == null) {
-                        val unknown = opening == null
-                        val tail = digits.takeIf { !isCash && it.length in 4..5 }
-                        vm.addAccount(
-                            NewAccount(
-                                bankCode = bank.code, bankName = bank.name, name = name.trim().ifBlank { bank.name + (tail?.let { " ••••$it" } ?: "") }, type = type, last4 = tail,
-                                openingBalance = opening ?: 0L, colorArgb = bank.colorArgb, includeInTotal = true, isSavings = type == AccountType.SAVINGS,
-                                cardLast4s = listOfNotNull(tail)
-                            ), balanceUnknown = unknown
-                        ) { id ->
-                            if (monthlyAmount != null && monthlyAmount > 0) vm.setMonthlyAmount(id, monthlyAmount)
-                            if (firstRun) onDone() else nav.popBackStack()
+    val title = when { linked != null -> "تم الربط"; bank == null -> "اختر البنك"; else -> "بيانات البطاقة" }
+    val back: (() -> Unit)? = when {
+        linked != null -> null
+        bank != null -> ({ bank = null; submitted = false })
+        firstRun -> null
+        else -> ({ nav.popBackStack() })
+    }
+    ScreenScaffold(title, onBack = back) { pad ->
+        val l = linked
+        val b = bank
+        when {
+            l != null -> LinkedView(vm, nav, l, firstRun, onDone, onAnother = { linked = null; bank = null; number = ""; expiry = ""; digits = ""; balance = ""; monthly = ""; name = ""; submitted = false }, Modifier.padding(pad))
+            b == null -> Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SoftCard {
+                    Text(if (firstRun) "اربط بطاقتك" else "ربط بطاقة", style = MaterialTheme.typography.titleMedium)
+                    Text("اختر البنك أولاً، ثم أدخل بيانات البطاقة ليتحقق التطبيق أنها بطاقة صحيحة ويتعرّف عليها. بعدها تظهر كل حوالة واردة وخصم وسحب وشراء مع تصنيفها تلقائياً.", style = MaterialTheme.typography.bodyMedium)
+                }
+                Banks.list.chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { bk ->
+                            ElevatedCard(
+                                onClick = { bank = bk; type = if (bk.code == "cash") AccountType.CASH else if (type == AccountType.CASH) AccountType.DEBIT_CARD else type },
+                                modifier = Modifier.weight(1f).height(72.dp).testTag("bank-${bk.code}"), shape = MaterialTheme.shapes.medium
+                            ) {
+                                Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(14.dp).background(colorOf(bk.colorArgb), androidx.compose.foundation.shape.CircleShape))
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(bk.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                                }
+                            }
                         }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
-                },
-                modifier = Modifier.fillMaxWidth().height(56.dp).testTag("save"), shape = MaterialTheme.shapes.medium
-            ) { Icon(Icons.Rounded.Check, null); Spacer(Modifier.width(8.dp)); Text("حفظ البطاقة", style = MaterialTheme.typography.titleSmall) }
-            onSkip?.let { TextButton(it, Modifier.fillMaxWidth()) { Text("لاحقاً") } }
-            Spacer(Modifier.height(24.dp))
+                }
+                onSkip?.let { TextButton(it, Modifier.fillMaxWidth()) { Text("لاحقاً") } }
+                Spacer(Modifier.height(24.dp))
+            }
+            else -> Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SoftCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(14.dp).background(colorOf(b.colorArgb), androidx.compose.foundation.shape.CircleShape)); Spacer(Modifier.width(10.dp))
+                        Text(b.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        TextButton({ bank = null }) { Text("تغيير") }
+                    }
+                }
+                if (!isCash) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(fullMode, { fullMode = true }, label = { Text("رقم البطاقة كاملاً (تحقق)") }, modifier = Modifier.testTag("mode-full"))
+                        FilterChip(!fullMode, { fullMode = false }, label = { Text("آخر 4 أرقام فقط") }, modifier = Modifier.testTag("mode-short"))
+                    }
+                    if (fullMode) {
+                        OutlinedTextField(
+                            number, { number = groupCard(it) }, label = { Text("رقم البطاقة") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("card-number"), shape = MaterialTheme.shapes.small,
+                            isError = numberErr != null, supportingText = { Text(numberErr ?: if (ok != null) "✓ رقم بطاقة صحيح" else "16 رقماً كما هو مطبوع على البطاقة") }
+                        )
+                        OutlinedTextField(
+                            expiry, { expiry = groupExpiry(it) }, label = { Text("تاريخ الانتهاء (شهر/سنة)") }, singleLine = true, placeholder = { Text("08/28") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("expiry"), shape = MaterialTheme.shapes.small
+                        )
+                        if (ok != null) SoftCard {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.CheckCircle, null, tint = com.masroofi.app.ui.theme.Palette.Income); Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text("تم التعرّف على البطاقة", style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("recognised"))
+                                    Text("${ok.network.arabic} •••• ${ok.last4}" + (ok.expiry?.let { " • تنتهي $it" } ?: ""), style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
+                    } else OutlinedTextField(
+                        digits, { digits = com.masroofi.app.core.ArabicText.normalizeDigits(it).filter { c -> c in '0'..'9' }.take(6) }, label = { Text("آخر 4 أو 5 أرقام من البطاقة") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("digits"), shape = MaterialTheme.shapes.small,
+                        isError = digitsErr != null, supportingText = { Text(digitsErr ?: "هذه الأرقام تكفي للتعرّف على إشعاراتك، لكن لا يمكن التحقق منها.") }
+                    )
+                    Text("🔒 التطبيق للقراءة والتتبع فقط: لا يسحب ولا يحوّل ولا يدفع أي مبلغ من بطاقتك، ولا يملك صلاحية الإنترنت أصلاً. رقم البطاقة يُفحص في الذاكرة ثم يُنسى ويُحفظ آخر 4 أرقام فقط. لا تُدخل أبداً CVV ولا الرقم السري. الشاشة محمية من لقطات الشاشة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    DropdownField("نوع البطاقة", AccountType.entries.filter { it != AccountType.CASH }, type, { it.arabic }, { type = it })
+                }
+                OutlinedTextField(name, { name = it.take(40) }, label = { Text("اسم للبطاقة (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small)
+                AmountField(balance, { balance = it }, "الرصيد الحالي (اختياري)", Modifier.testTag("balance"), allowNegative = type == AccountType.CREDIT_CARD, error = balErr)
+                Text("لا يستطيع التطبيق قراءة رصيدك من البنك مباشرة. اكتب رصيدك الآن، أو اتركه فارغاً ليأخذه من أول إشعار يذكر الرصيد، ولن يُحتسب شيء بالتخمين.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                AmountField(monthly, { monthly = it }, "المبلغ الذي يصل البطاقة شهرياً (اختياري)", Modifier.testTag("monthly"), error = monthlyErr)
+                Text("مثل الراتب أو المخصص الشهري. يوزّعه التطبيق على التصنيفات ويخبرك كم تصرف في كل تصنيف وكم تدّخر.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(
+                    onClick = {
+                        submitted = true
+                        val tail: String? = when {
+                            isCash -> null
+                            fullMode -> ok?.last4
+                            digits.length in 4..5 -> digits
+                            else -> null
+                        }
+                        val cardOk = isCash || tail != null
+                        if (cardOk && balErr == null && monthlyErr == null) {
+                            val unknown = opening == null
+                            val label = name.trim().ifBlank { b.name + (tail?.let { " ••••$it" } ?: "") }
+                            vm.addAccount(
+                                NewAccount(
+                                    bankCode = b.code, bankName = b.name, name = label, type = if (isCash) AccountType.CASH else type, last4 = tail,
+                                    openingBalance = opening ?: 0L, colorArgb = b.colorArgb, includeInTotal = true, isSavings = type == AccountType.SAVINGS,
+                                    cardLast4s = listOfNotNull(tail)
+                                ), balanceUnknown = unknown
+                            ) { id ->
+                                if (monthlyAmount != null && monthlyAmount > 0) vm.setMonthlyAmount(id, monthlyAmount)
+                                ok?.let { vm.rememberNetwork(id, it.network.name) }
+                                linked = Linked(id, b.name, ok?.network, tail, ok?.expiry, opening, label)
+                                number = ""; expiry = ""        // the full number is gone as soon as the card is linked
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(56.dp).testTag("save"), shape = MaterialTheme.shapes.medium
+                ) { Icon(Icons.Rounded.Check, null); Spacer(Modifier.width(8.dp)); Text("ربط البطاقة", style = MaterialTheme.typography.titleSmall) }
+                Spacer(Modifier.height(24.dp))
+            }
         }
+    }
+}
+
+@Composable
+private fun LinkedView(vm: AppViewModel, nav: NavController, l: Linked, firstRun: Boolean, onDone: () -> Unit, onAnother: () -> Unit, modifier: Modifier) {
+    val accounts by vm.accounts.collectAsState()
+    val acc = accounts.firstOrNull { it.id == l.id }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SoftCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.CheckCircle, null, tint = com.masroofi.app.ui.theme.Palette.Income, modifier = Modifier.size(40.dp)); Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("تم ربط البطاقة", style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("linked-title"))
+                    Text(listOfNotNull(l.network?.arabic, l.last4?.let { "•••• $it" }, l.expiry?.let { "تنتهي $it" }).joinToString(" • ").ifBlank { l.bankName }, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        SoftCard {
+            Text("الرصيد", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (l.balance != null && acc != null) MoneyText(acc.currentBalance, sizeSp = 28)
+            else Text("غير محدد بعد — يأخذه التطبيق تلقائياً من أول إشعار يذكر الرصيد", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("balance-pending"))
+        }
+        SoftCard {
+            Text("ماذا يحدث الآن؟", style = MaterialTheme.typography.titleSmall)
+            Text("• كل إشعار بنكي لهذه البطاقة (حوالة واردة، شراء، خصم، سحب) يُقرأ تلقائياً\n• يظهر المبلغ بوضوح: دخل أو خرج\n• يُصنَّف تلقائياً، وما لا يعرفه يضعه في «أخرى» بعد ثلاث مراجعات", style = MaterialTheme.typography.bodyMedium)
+        }
+        Button(onClick = { if (firstRun) onDone() else { nav.popBackStack(); nav.navigate(Routes.account(l.id)) } }, modifier = Modifier.fillMaxWidth().height(56.dp).testTag("linked-continue")) { Text(if (firstRun) "متابعة" else "عرض البطاقة") }
+        OutlinedButton(onClick = onAnother, modifier = Modifier.fillMaxWidth().testTag("link-another")) { Text("ربط بطاقة أخرى") }
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -130,12 +267,21 @@ fun AccountDetailsScreen(vm: AppViewModel, nav: NavController, id: Long) {
     var addTail by remember { mutableStateOf(false) }
     val st by vm.settings.collectAsState()
     var integrity by remember { mutableStateOf<String?>(null) }
+    val monthRange = remember { com.masroofi.app.core.Periods.month(System.currentTimeMillis()) }
+    var inOut by remember { mutableStateOf(0L to 0L) }
+    LaunchedEffect(txs) { inOut = db.transactions().sumForAccount(Treatment.INCOME, id, monthRange.from, monthRange.to) to db.transactions().sumForAccount(Treatment.EXPENSE, id, monthRange.from, monthRange.to) }
     val scope = rememberCoroutineScope()
     val a = acc
     ScreenScaffold(a?.name ?: "الحساب", onBack = { nav.popBackStack() }) { pad ->
         if (a == null) { Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@ScreenScaffold }
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { AccountCard(a, Modifier.fillMaxWidth()) {} }
+            item {
+                SoftCard {
+                    LabeledRow("دخل هذا الشهر") { MoneyText(inOut.first, sizeSp = 16, color = Palette.Income, modifier = Modifier.testTag("month-in")) }
+                    LabeledRow("خرج هذا الشهر") { MoneyText(inOut.second, sizeSp = 16, color = Palette.Expense, modifier = Modifier.testTag("month-out")) }
+                }
+            }
             item {
                 SoftCard {
                     LabeledRow("الرصيد الافتتاحي") { MoneyText(a.openingBalance, sizeSp = 14) }

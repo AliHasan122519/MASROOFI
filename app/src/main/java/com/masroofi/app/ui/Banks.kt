@@ -11,8 +11,10 @@ object Banks {
     val list = listOf(
         BankInfo("alrajhi", "مصرف الراجحي", 0xFF0A4D8C),
         BankInfo("snb", "البنك الأهلي السعودي", 0xFF0B6E4F),
-        BankInfo("riyad", "بنك الرياض", 0xFF1B3A6B),
         BankInfo("alinma", "مصرف الإنماء", 0xFF7A4B1E),
+        BankInfo("riyad", "بنك الرياض", 0xFF1B3A6B),
+        BankInfo("urpay", "يور باي (urpay)", 0xFF00897B),
+        BankInfo("stcbank", "stc bank", 0xFF5E35B1),
         BankInfo("albilad", "بنك البلاد", 0xFF2E7D32),
         BankInfo("bsf", "البنك السعودي الفرنسي", 0xFF00796B),
         BankInfo("sab", "البنك السعودي الأول", 0xFFB71C1C),
@@ -20,7 +22,6 @@ object Banks {
         BankInfo("anb", "البنك العربي الوطني", 0xFF283593),
         BankInfo("gib", "بنك الخليج الدولي", 0xFF4A148C),
         BankInfo("saib", "البنك السعودي للاستثمار", 0xFF006064),
-        BankInfo("stcbank", "stc bank", 0xFF5E35B1),
         BankInfo("other", "بنك/جهة أخرى", 0xFF455A64),
         BankInfo("cash", "نقد", 0xFF6D4C41)
     )
@@ -61,6 +62,8 @@ fun iconForKind(kind: TxKind): ImageVector = when (kind) {
     TxKind.BILL_PAYMENT -> Icons.Rounded.ReceiptLong
     TxKind.REFUND, TxKind.PURCHASE_CANCEL -> Icons.Rounded.Undo
     TxKind.FEE -> Icons.Rounded.Percent
+    TxKind.DEBIT_OTHER -> Icons.Rounded.CallMade
+    TxKind.CREDIT_OTHER -> Icons.Rounded.CallReceived
     TxKind.REVERSAL -> Icons.Rounded.History
     TxKind.BALANCE_ADJUSTMENT -> Icons.Rounded.Balance
 }

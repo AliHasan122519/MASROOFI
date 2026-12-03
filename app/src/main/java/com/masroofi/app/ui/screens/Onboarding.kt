@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -46,12 +47,7 @@ fun SplashScreen() {
     val s by animateFloatAsState(1f, spring(dampingRatio = 0.55f, stiffness = 120f), label = "s")
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Palette.Emerald900, Color(0xFF082B21)))), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.alpha(a).scale(0.8f + 0.2f * s)) {
-            Box(Modifier.size(104.dp).clip(CircleShape).background(Palette.Gold.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.AccountBalanceWallet, null, tint = Palette.Gold, modifier = Modifier.size(58.dp))
-            }
-            Spacer(Modifier.height(18.dp))
-            Text("مصروفي", color = Color.White, fontFamily = DubaiFamily, fontSize = 38.sp)
-            Text("MASROOFI", color = Palette.Gold, fontFamily = DubaiFamily, fontSize = 13.sp, letterSpacing = 6.sp)
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.masroofi.app.R.drawable.logo), "شعار مصروفي", Modifier.size(220.dp).testTag("logo"))
         }
     }
 }

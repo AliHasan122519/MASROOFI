@@ -23,6 +23,8 @@ object SettingKeys {
     const val SAVING_PCT = "saving_pct"
     /** money (halalas) the person puts on this card each month (salary / allowance); 0 = not set */
     fun monthlyAmount(accountId: Long) = "monthly_amount_$accountId"
+    /** Card network recognised when the card was linked (mada / visa / ...); the card number itself is never stored. */
+    fun cardNetwork(accountId: Long) = "card_network_$accountId"
     fun alert(t: NotificationType) = "alert_${t.name}"
     /** "1" while the user has not entered a starting balance for this account; the first bank-reported balance fills it in. */
     fun baselinePending(accountId: Long) = "baseline_pending_$accountId"

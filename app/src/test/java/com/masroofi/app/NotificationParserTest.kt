@@ -13,7 +13,7 @@ class NotificationParserTest {
     private val parser = TestTemplates.parser()
 
     @Test fun templatesLoadForAllBanks() {
-        assertEquals(12, TestTemplates.load().size)
+        assertEquals(13, TestTemplates.load().size)
     }
 
     @Test fun posPurchaseArabic() {

@@ -36,7 +36,7 @@ fun TxRow(tx: TransactionEntity, account: AccountEntity?, category: CategoryEnti
             Text(tx.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    listOfNotNull(account?.name, if (showDate) tx.occurredAt.dateText() else tx.occurredAt.timeText()).joinToString(" • "),
+                    listOfNotNull(account?.name, if (credit) tx.kind.arabic else category?.name, if (showDate) tx.occurredAt.dateText() else tx.occurredAt.timeText()).joinToString(" • "),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                 )
                 when {
@@ -53,7 +53,7 @@ fun TxRow(tx: TransactionEntity, account: AccountEntity?, category: CategoryEnti
         val sign = if (tx.status != TxStatus.POSTED || transfer) "" else if (credit) "+" else "-"
         Column(horizontalAlignment = Alignment.End) {
             MoneyText(tx.amount, color = amountColor, sizeSp = 15, signed = false, forceVisible = false)
-            if (sign.isNotEmpty() && !LocalHideBalances.current) Text(if (credit) "إيداع" else "خصم", style = MaterialTheme.typography.labelSmall, color = amountColor)
+            if (sign.isNotEmpty() && !LocalHideBalances.current) Text(if (credit) "+ دخل" else "- خرج", style = MaterialTheme.typography.labelSmall, color = amountColor)
         }
     }
 }

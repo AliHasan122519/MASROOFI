@@ -45,13 +45,15 @@ fun AppRoot(vm: AppViewModel, locked: Boolean, onUnlocked: () -> Unit, biometric
             val pending = remember(b?.settings) { b?.settings?.filter { it.key.startsWith("baseline_pending_") && it.value == "1" }?.keys?.mapNotNull { it.removePrefix("baseline_pending_").toLongOrNull() }?.toSet().orEmpty() }
             CompositionLocalProvider(LocalHideBalances provides (b?.settings?.bool(SettingKeys.HIDE_BALANCES, false) ?: false), LocalPendingBaselines provides pending) {
                 var skippedFirst by rememberSaveable { mutableStateOf(false) }
+                // the first card is linked on a screen that ends with a "card recognised" page: keep it until the person continues
+                var linkingFirst by rememberSaveable { mutableStateOf(false) }
                 when {
                     b == null -> SplashScreen()
                     // No sign-up wall: a local profile is created silently; the first thing the user does is add a card.
                     b.user == null -> { LaunchedEffect(Unit) { vm.createProfile("مستخدمي", null) {} }; SplashScreen() }
                     locked -> LockScreen(vm.c.pin, b.user.displayName, biometric, onUnlocked)
-                    b.accounts.isEmpty() && b.settings[SettingKeys.ONBOARDING_DONE] != "1" && !skippedFirst ->
-                        FirstAccount(vm, onFinished = { vm.put(SettingKeys.ONBOARDING_DONE, "1") }, onSkip = { skippedFirst = true; vm.put(SettingKeys.ONBOARDING_DONE, "1") })
+                    (b.accounts.isEmpty() || linkingFirst) && b.settings[SettingKeys.ONBOARDING_DONE] != "1" && !skippedFirst ->
+                        FirstAccount(vm, onStarted = { linkingFirst = true }, onFinished = { vm.put(SettingKeys.ONBOARDING_DONE, "1") }, onSkip = { skippedFirst = true; vm.put(SettingKeys.ONBOARDING_DONE, "1") })
                     else -> {
                         LaunchedEffect(Unit) { requestNotificationPermission() }
                         MainNav(vm, onSecureChanged)
@@ -63,8 +65,9 @@ fun AppRoot(vm: AppViewModel, locked: Boolean, onUnlocked: () -> Unit, biometric
 }
 
 @Composable
-private fun FirstAccount(vm: AppViewModel, onFinished: () -> Unit, onSkip: () -> Unit) {
+private fun FirstAccount(vm: AppViewModel, onStarted: () -> Unit, onFinished: () -> Unit, onSkip: () -> Unit) {
     val nav = rememberNavController()
+    LaunchedEffect(Unit) { onStarted() }
     AddAccountScreen(vm, nav, firstRun = true, onDone = onFinished, onSkip = onSkip)
 }
 

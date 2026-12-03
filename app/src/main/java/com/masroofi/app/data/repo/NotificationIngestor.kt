@@ -237,7 +237,7 @@ class NotificationIngestor(
     private fun incomeKindFor(kind: TxKind): IncomeKind? = when (kind) {
         TxKind.SALARY -> IncomeKind.SALARY
         TxKind.INCOMING_TRANSFER -> IncomeKind.TRANSFER_IN
-        TxKind.CASH_DEPOSIT -> IncomeKind.EXTRA
+        TxKind.CASH_DEPOSIT, TxKind.CREDIT_OTHER -> IncomeKind.EXTRA
         TxKind.REFUND, TxKind.PURCHASE_CANCEL -> IncomeKind.REFUND
         else -> null
     }

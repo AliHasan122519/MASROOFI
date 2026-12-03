@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "bankCode": "urpay",
+  "bankName": "يور باي (urpay)",
+  "version": 1,
+  "packages": [],
+  "senders": [
+    "urpay",
+    "UrPay",
+    "URPAY",
+    "يور باي"
+  ],
+  "keywords": [
+    "urpay",
+    "ur pay",
+    "يور باي"
+  ],
+  "kindRules": [],
+  "fields": {},
+  "notes": "قالب أولي للتعرف على البنك. صيغ رسائل البنك الفعلية يجب التحقق منها عبر مختبر القوالب ثم إضافة قواعد خاصة هنا (kindRules/fields) أو استيراد قالب محدّث."
+}

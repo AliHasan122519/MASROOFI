@@ -19,7 +19,9 @@ enum class TxKind(val arabic: String, val direction: TxDirection?) {
     REVERSAL("عملية عكسية/تصحيحية", null),
     BALANCE_ADJUSTMENT("تسوية رصيد", null),
     MANUAL_INCOME("دخل مسجّل يدوياً", TxDirection.CREDIT),
-    MANUAL_EXPENSE("مصروف مسجّل يدوياً", TxDirection.DEBIT);
+    MANUAL_EXPENSE("مصروف مسجّل يدوياً", TxDirection.DEBIT),
+    DEBIT_OTHER("خصم من الحساب", TxDirection.DEBIT),
+    CREDIT_OTHER("إضافة للحساب", TxDirection.CREDIT);
 }
 
 enum class TxDirection(val sign: Int) { CREDIT(1), DEBIT(-1) }

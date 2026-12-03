@@ -9,7 +9,7 @@ import java.util.UUID
 
 /** Default report treatment of a bank fact. Linking transfers / user reclassification may override it later. */
 fun defaultTreatment(kind: TxKind): Treatment = when (kind) {
-    TxKind.INCOMING_TRANSFER, TxKind.SALARY, TxKind.CASH_DEPOSIT, TxKind.MANUAL_INCOME -> Treatment.INCOME
+    TxKind.INCOMING_TRANSFER, TxKind.SALARY, TxKind.CASH_DEPOSIT, TxKind.MANUAL_INCOME, TxKind.CREDIT_OTHER -> Treatment.INCOME
     TxKind.REFUND, TxKind.PURCHASE_CANCEL -> Treatment.REFUND
     TxKind.OWN_TRANSFER_IN, TxKind.OWN_TRANSFER_OUT -> Treatment.TRANSFER
     TxKind.REVERSAL, TxKind.BALANCE_ADJUSTMENT -> Treatment.NEUTRAL

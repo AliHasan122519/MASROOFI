@@ -48,9 +48,12 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
         g("online", "(انترنت|الانترنت|اونلاين|online|e-?commerce|الكتروني|internet|web\\s*purchase|apple\\s*pay.*online)", TxKind.ONLINE_PURCHASE),
         g("pos", "(نقاط\\s*البيع|\\bpos\\b|شراء|مشتريات|purchase|mada|مدى|spend|spent|payment\\s*(at|to)|apple\\s*pay|stc\\s*pay|google\\s*pay|دفع)", TxKind.POS_PURCHASE),
         g("hold", "(حجز|محجوز|on\\s*hold|hold\\s*of|authori[sz]ation|preauth|pre-auth)", TxKind.POS_PURCHASE),
-        g("fee", "(رسوم|عموله|fee|fees|charge|ضريبه\\s*القيمه)", TxKind.FEE)
+        g("fee", "(رسوم|عموله|fee|fees|charge|ضريبه\\s*القيمه)", TxKind.FEE),
+        g("credit_other", "(تم\\s*اضافه|اضافه\\s*(مبلغ|رصيد|الي)|دائن|credit\\s*(of|to|advice)|added\\s*to)", TxKind.CREDIT_OTHER),
+        g("debit_other", "(خصم|مدين|debit(?!\\s*card)|deduct(ed|ion)?)", TxKind.DEBIT_OTHER)
     )
 
+    private val promoRe = Regex(ArabicText.normalizeForMatch("(%|٪|عرض|عروض|كود|promo|offer|discount|تخفيض|استفد|وفر|تسوق|اشترك)"), RegexOption.IGNORE_CASE)
     private val rejectedRe = Regex(ArabicText.normalizeForMatch("(مرفوض|مرفوضه|رفض|declined|rejected|failed|فشل|لم\\s*تتم|غير\\s*ناجح|insufficient|رصيد\\s*غير\\s*كاف)"), RegexOption.IGNORE_CASE)
     private val pendingRe = Regex(ArabicText.normalizeForMatch("(معلق|معلقه|قيد\\s*(المعالجه|التنفيذ)|محجوز|حجز|pending|authori[sz]ation|on\\s*hold|hold\\s*of|preauth|pre-auth)"), RegexOption.IGNORE_CASE)
 
@@ -130,6 +133,8 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
             }
         }
 
+        // a discount / offer advert is not a deduction from the account
+        if ((kind == TxKind.DEBIT_OTHER || kind == TxKind.CREDIT_OTHER) && promoRe.containsMatchIn(norm)) kind = null
         if (kind == null) issues += Issue.KIND_UNKNOWN
         val direction = kind?.direction
         if (kind != null && direction == null && kind != TxKind.REVERSAL) issues += Issue.DIRECTION_UNKNOWN
@@ -146,6 +151,7 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
         if (card == null && account == null) issues += Issue.CARD_NOT_FOUND
         val merchant = extractMerchant(text, overrides)
         if (merchant == null && kind in setOf(TxKind.POS_PURCHASE, TxKind.ONLINE_PURCHASE, TxKind.INTERNATIONAL_PURCHASE)) issues += Issue.MERCHANT_NOT_FOUND
+        if (kind == TxKind.DEBIT_OTHER && merchant != null && Regex("(لدى|عند|\\bat\\b)", RegexOption.IGNORE_CASE).containsMatchIn(text)) kind = TxKind.POS_PURCHASE
         val reference = extractReference(text, overrides)
         val (occurredAt, dateIssues) = extractDate(text, overrides)
         issues += dateIssues
@@ -201,7 +207,7 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
         var t = norm
         val patterns = listOf(
             "\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}", "\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4}", "\\d{1,2}:\\d{2}(?::\\d{2})?",
-            "(?:\\*+|x{2,}|•+|\\.{3})\\s*\\d{3,6}", "(?:بطاقه|بطاقتك|card|ending|acct|account|حساب|رقم\\s*(?:البطاقه|الحساب))\\s*(?:رقم|no\\.?|#|:|ب|in|with|ending)?\\s*[*x•.]*\\s*\\d{3,}",
+            "(?:\\*+|x{2,}|•+|\\.{3})\\s*\\d{3,6}", "(?:بطاقه|بطاقتك|(?:المنتهيه|منتهيه)\\s*ب|card|ending|acct|account|حساب|رقم\\s*(?:البطاقه|الحساب))\\s*(?:رقم|no\\.?|#|:|ب|in|with|ending)?\\s*[*x•.]*\\s*\\d{3,}",
             "(?:ref(?:erence)?|rrn|auth(?:orization)?|مرجع|المرجع|رقم\\s*(?:المرجع|العمليه|الحواله|العمليه))\\s*(?:no\\.?|number|#|:|رقم)?\\s*[:#]?\\s*[a-z0-9-]{4,}",
             "\\+?\\d{9,}"
         )
@@ -281,7 +287,7 @@ class NotificationParser(private val templates: List<BankTemplateDef>) {
 
     // ---------------------------------------------------------------- card / account
     private val tailRe = Regex("(?:\\*+|x{2,}|•+|\\.{3}|…)\\s*(\\d{4,6})(?!\\d|[.,٫]\\d)", RegexOption.IGNORE_CASE)
-    private val cardLabelRe = Regex(ArabicText.normalizeForMatch("(?:بطاقه|بطاقتك|بطاقه\\s*رقم|card|ending(?:\\s*(?:in|with))?|مدى|mada|visa|mastercard|ماستر|فيزا)\\s*(?:رقم|no\\.?|#|:|ب|\\s)*[*x•.…\\s:-]*(\\d{4,6})(?!\\d|[.,٫]\\d)|(?:^|\\s)(?:by|عبر|via|من|الى|الي|الي)\\s*[:：]\\s*[*x•]*(\\d{4,6})(?![\\d/.:-])|(?<![\\d*x•])(\\d{4,6})\\s*;\\s*(?:mada|مدى|visa|mastercard)"), RegexOption.IGNORE_CASE)
+    private val cardLabelRe = Regex(ArabicText.normalizeForMatch("(?:بطاقه|بطاقتك|(?:المنتهيه|منتهيه)\\s*ب|بطاقه\\s*رقم|card|ending(?:\\s*(?:in|with))?|مدى|mada|visa|mastercard|ماستر|فيزا)\\s*(?:رقم|no\\.?|#|:|ب|\\s)*[*x•.…\\s:-]*(\\d{4,6})(?!\\d|[.,٫]\\d)|(?:^|\\s)(?:by|عبر|via|من|الى|الي|الي)\\s*[:：]\\s*[*x•]*(\\d{4,6})(?![\\d/.:-])|(?:^|\\s)ل\\s*ـ?\\s*[*x•]*(\\d{4,6})(?![\\d/.:-])|(?<![\\d*x•])(\\d{4,6})\\s*;\\s*(?:mada|مدى|visa|mastercard)"), RegexOption.IGNORE_CASE)
     private val acctLabelRe = Regex(ArabicText.normalizeForMatch("(?:حساب(?:ك|كم)?|acct|account|a/c|iban)\\s*(?:رقم|no\\.?|#|:|ب|\\s)*[*x•.…\\s:-]*(\\d{4,6})(?!\\d|[.,٫]\\d)"), RegexOption.IGNORE_CASE)
 
     private fun extractCardAndAccount(original: String, norm: String, ov: FieldPatternsDef): Pair<String?, String?> {

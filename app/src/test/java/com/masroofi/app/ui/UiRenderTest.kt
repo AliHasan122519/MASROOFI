@@ -23,6 +23,7 @@ import com.masroofi.app.domain.model.*
 import com.masroofi.app.domain.parser.RawMessage
 import kotlinx.coroutines.flow.first
 import com.masroofi.app.ui.screens.*
+import com.masroofi.app.ui.components.*
 import com.masroofi.app.ui.theme.MasroofiTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -136,6 +137,22 @@ class UiRenderTest {
     @Test fun transactions() { show { TransactionsScreen(vm, it) }; rule.mainClock.advanceTimeBy(500); shot("transactions") }
     @Test fun reports() { show { ReportsScreen(vm, it) }; rule.mainClock.advanceTimeBy(1500); shot("reports") }
     @Test fun me() { show { MeScreen(vm, it) }; shot("me") }
+    @Test fun accountDetailsShowsMonthlyInAndOut() {
+        show { AccountDetailsScreen(vm, it, rajhi) }; shot("account_details")
+        rule.onNodeWithTag("month-in").assertExists(); rule.onNodeWithTag("month-out").assertExists()
+    }
+    @Test fun everyRowSaysInOrOutAndItsCategory() {
+        val txs = runBlocking { c.db.transactions().all() }
+        val cats = runBlocking { c.db.categories().all() }
+        val acc = runBlocking { c.db.accounts().get(rajhi)!! }
+        val groceries = txs.first { it.direction == TxDirection.DEBIT && cats.firstOrNull { x -> x.id == it.categoryId }?.name == "البقالة" }
+        val salary = txs.first { it.direction == TxDirection.CREDIT && it.kind == TxKind.MANUAL_INCOME || it.kind == TxKind.SALARY }
+        show { androidx.compose.foundation.layout.Column { TxRow(groceries, acc, cats.first { it.id == groceries.categoryId }, {}); TxRow(salary, acc, null, {}) } }
+        shot("rows_in_out")
+        rule.onNodeWithText("- خرج").assertExists(); rule.onNodeWithText("+ دخل").assertExists()
+        rule.onNodeWithText("البقالة", substring = true).assertExists()
+        rule.onNodeWithText(salary.kind.arabic, substring = true).assertExists()
+    }
     @Test fun addAccount() { show { AddAccountScreen(vm, it) }; shot("add_account") }
     @Test fun addExpense() { show { AddTransactionScreen(vm, it, false) }; shot("add_expense") }
     @Test fun transfer() { show { TransferScreen(vm, it) }; shot("transfer") }
@@ -175,26 +192,44 @@ class AppRootFlowTest {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext(), c)
         rule.setContent { AppRoot(vm, locked = false, onUnlocked = {}, biometric = null, onSecureChanged = {}, requestNotificationPermission = {}) }
         settle()
-        // no sign-up wall: straight to "add your card"
-        rule.onNodeWithText("أضف بطاقتك وانتهى الأمر").assertExists()
+        // no sign-up wall: straight to "link your card": first choose the bank
+        rule.onNodeWithText("اربط بطاقتك").assertExists()
         assertEquals("مستخدمي", runBlocking { c.db.users().getUser()!!.displayName })
+        shot("flow_0_choose_bank")
+        listOf("alrajhi", "snb", "alinma", "riyad", "urpay").forEach { rule.onNodeWithTag("bank-$it").assertExists() }
+        rule.onNodeWithTag("bank-alrajhi").performClick(); settle()
         shot("flow_1_add_card")
-        // digits are required (4 or 5) – nothing is saved without them
+        // nothing is saved without a card number
         rule.onNodeWithTag("save").performScrollTo().performClick(); settle()
-        rule.onNodeWithText("اكتب آخر 4 أو 5 أرقام كما تظهر في رسالة البنك").assertExists()
         assertTrue(runBlocking { c.db.accounts().active() }.isEmpty())
-        // 5 digits typed with Arabic-Indic digits, balance left blank
-        rule.onNodeWithTag("digits").performTextInput("١٢٣٤٥")
+        // a number that is not a card is refused with a clear message
+        rule.onNodeWithTag("card-number").performTextInput("1234 5678 9012 3456")
         rule.onNodeWithTag("save").performScrollTo().performClick(); settle()
+        rule.onNodeWithText("هذا ليس رقم بطاقة", substring = true).assertExists()
+        assertTrue(runBlocking { c.db.accounts().active() }.isEmpty())
+        shot("flow_1b_not_a_card")
+        // a real-structure number is recognised
+        rule.onNodeWithTag("card-number").performTextClearance()
+        rule.onNodeWithTag("card-number").performTextInput("٤١١١ ١١١١ ١١١١ ١١١١")
+        settle()
+        rule.onNodeWithTag("recognised").assertExists()
+        shot("flow_1c_recognised")
+        rule.onNodeWithTag("balance").performTextInput("1000")
+        rule.onNodeWithTag("save").performScrollTo().performClick(); settle()
+        rule.onNodeWithTag("linked-title").assertExists()
+        shot("flow_1d_linked")
+        // the full number was never stored anywhere
+        assertTrue(runBlocking { c.db.accounts().active() }.none { a -> listOf(a.name, a.last4 ?: "", a.bankName).any { it.contains("4111111111") } })
+        rule.onNodeWithTag("linked-continue").performClick(); settle()
         // home
         rule.onNodeWithText("إجمالي مصروفات هذا الشهر").assertExists()
         rule.onNodeWithTag("set-amount").assertExists()      // no monthly amount yet: the app invites the person to set it
         shot("flow_2_home")
         val acc = runBlocking { c.db.accounts().active() }
-        assertEquals(1, acc.size); assertEquals("12345", acc[0].last4); assertEquals(0L, acc[0].openingBalance)
-        assertTrue(runBlocking { c.settings.getBool(SettingKeys.baselinePending(acc[0].id), false) })   // balance will come from the first notification
+        assertEquals(1, acc.size); assertEquals("1111", acc[0].last4); assertEquals(100_000L, acc[0].openingBalance)
+        assertEquals("VISA", runBlocking { c.settings.get(SettingKeys.cardNetwork(acc[0].id)) })
         // the card is now recognised from a bank message that prints only 4 digits
-        val r = runBlocking { c.ingestor.ingest(RawMessage("com.google.android.apps.messaging", "AlRajhiBank", "شراء عبر نقاط البيع\nمبلغ: SAR 75.00\nبطاقة: ***2345\nلدى: STARBUCKS\nرقم المرجع: F1\nالرصيد: 925.00 SAR", System.currentTimeMillis(), "f1")) }
+        val r = runBlocking { c.ingestor.ingest(RawMessage("com.google.android.apps.messaging", "AlRajhiBank", "شراء عبر نقاط البيع\nمبلغ: SAR 75.00\nبطاقة: ***1111\nلدى: STARBUCKS\nرقم المرجع: F1\nالرصيد: 925.00 SAR", System.currentTimeMillis(), "f1")) }
         assertEquals(CaptureStatus.CONFIRMED, r.status)
         settle()
         rule.onNodeWithTag("cat-المقاهي").assertExists()
@@ -208,7 +243,7 @@ class AppRootFlowTest {
         shot("flow_3b_home_plan")
         assertEquals(92_500L, runBlocking { c.db.accounts().get(acc[0].id)!!.currentBalance })
         // an unknown merchant lands in the "other" list
-        runBlocking { c.ingestor.ingest(RawMessage("com.google.android.apps.messaging", "AlRajhiBank", "شراء عبر نقاط البيع\nمبلغ: SAR 40.00\nبطاقة: ***12345\nلدى: ZXQ TRADING\nرقم المرجع: F2", System.currentTimeMillis(), "f2")) }
+        runBlocking { c.ingestor.ingest(RawMessage("com.google.android.apps.messaging", "AlRajhiBank", "شراء عبر نقاط البيع\nمبلغ: SAR 40.00\nبطاقة: ***1111\nلدى: ZXQ TRADING\nرقم المرجع: F2", System.currentTimeMillis(), "f2")) }
         settle()
         rule.onNodeWithTag("uncat-card").assertExists().performClick(); settle()
         shot("flow_4_uncategorized")
