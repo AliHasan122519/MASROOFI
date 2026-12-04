@@ -1,10 +1,10 @@
 {
-  "versionCode": 18,
-  "versionName": "1.4.11",
-  "apkUrl": "masroofi-1.4.11.apk",
-  "sha256": "191f721a0b2f621489f50e5d3c895bdcebde1275a22c75ec1b472115a3a33808",
+  "versionCode": 19,
+  "versionName": "1.4.12",
+  "apkUrl": "masroofi-1.4.12.apk",
+  "sha256": "bd765f8dc3e1ee43ec05c21e7a8baf8dca11a0f7526645fd564c6c983569f187",
   "sizeBytes": 3219386,
   "notes": [
-    "الحوالات الواردة تُعتمد تلقائياً دون مراجعة، حتى لو ذكر البنك رقم حساب مختلفاً عن البطاقة"
+    "زر إخفاء رصيد البطاقة في الصفحة الرئيسية (يخفي مبلغ البطاقة فقط)"
   ]
 }

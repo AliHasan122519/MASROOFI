@@ -82,6 +82,17 @@ class OnePageUiTest {
         assertTrue(id > 0)
     }
 
+    @Test fun hideButtonHidesOnlyTheCardBalance() {
+        card(5_000); show(); settle()
+        rule.onNodeWithTag("balance").assertExists(); rule.onNodeWithTag("spent-total").assertExists()
+        rule.onNodeWithTag("hide-balance").performClick(); settle()
+        rule.onNodeWithTag("balance").assertDoesNotExist()
+        rule.onNodeWithTag("balance-hidden").assertExists()
+        rule.onNodeWithTag("spent-total").assertExists()          // the rest of the page is untouched
+        rule.onNodeWithTag("hide-balance").performClick(); settle()
+        rule.onNodeWithTag("balance").assertExists()
+    }
+
     @Test fun unknownBalanceIsNeverInventedAndCanBeTyped() {
         card(0, pending = true); show(); settle()
         rule.onNodeWithTag("balance-unknown").assertExists()

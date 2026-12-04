@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -45,6 +46,7 @@ fun OnePageScreen(vm: AppViewModel, nav: NavController) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refreshAccess() }
     var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
+    val hideCard = st[SettingKeys.HIDE_CARD_BALANCE] == "1"
     var yearly by remember { mutableStateOf(false) }
     val range = remember(yearly) { if (yearly) Periods.year(System.currentTimeMillis()) else Periods.month(System.currentTimeMillis()) }
     val parties by remember(range) { vm.partyTotals(range) }.collectAsState(emptyList())
@@ -77,9 +79,13 @@ fun OnePageScreen(vm: AppViewModel, nav: NavController) {
         Hero {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("رصيدك في البطاقة", color = androidx.compose.ui.graphics.Color.White.copy(alpha = .85f), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                IconButton({ vm.putBool(SettingKeys.HIDE_CARD_BALANCE, !hideCard) }, Modifier.size(32.dp).testTag("hide-balance")) {
+                    Icon(if (hideCard) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hideCard) "إظهار رصيد البطاقة" else "إخفاء رصيد البطاقة", tint = androidx.compose.ui.graphics.Color.White)
+                }
                 IconButton({ editing = true }, Modifier.size(32.dp).testTag("edit-balance")) { Icon(Icons.Rounded.Edit, "اكتب رصيدك", tint = androidx.compose.ui.graphics.Color.White) }
             }
-            if (balance != null) MoneyText(balance, color = androidx.compose.ui.graphics.Color.White, sizeSp = 38, modifier = Modifier.testTag("balance"))
+            if (balance != null && hideCard) Text("••••••", color = androidx.compose.ui.graphics.Color.White, fontSize = 38.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.testTag("balance-hidden"))
+            else if (balance != null) MoneyText(balance, color = androidx.compose.ui.graphics.Color.White, sizeSp = 38, modifier = Modifier.testTag("balance"))
             else Text("غير معروف بعد", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag("balance-unknown"))
             Text(
                 if (balance != null) "يتحدّث تلقائياً من رسائل بنكك وإشعاراته" else "سيقرؤه التطبيق من أول رسالة بنكية تذكر الرصيد، أو اكتبه بقلم ✎",

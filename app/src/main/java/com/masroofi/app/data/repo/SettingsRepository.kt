@@ -11,6 +11,8 @@ object SettingKeys {
     const val MONITORED_PACKAGES = "monitored_packages"
     const val AUTO_POST = "auto_post_enabled"
     const val HIDE_BALANCES = "hide_balances"
+    /** hides only the card balance on the home page (spending lists stay visible) */
+    const val HIDE_CARD_BALANCE = "hide_card_balance"
     const val THEME = "theme"                       // system | light | dark
     const val ONBOARDING_DONE = "onboarding_done"
     const val LOW_BALANCE_THRESHOLD = "low_balance_threshold"

@@ -25,8 +25,8 @@ android {
         applicationId = "com.masroofi.tracker"   // new id: installs next to (never over) any older copy, so no signature conflict is possible
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.4.11"
+        versionCode = 19
+        versionName = "1.4.12"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("ar")
 
