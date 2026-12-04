@@ -3,6 +3,7 @@ package com.masroofi.app.domain.ledger
 import com.masroofi.app.core.Money
 import com.masroofi.app.domain.model.AccountType
 import com.masroofi.app.domain.model.CaptureStatus
+import com.masroofi.app.domain.model.TxDirection
 import com.masroofi.app.domain.model.TxKind
 import com.masroofi.app.domain.parser.Issue
 import com.masroofi.app.domain.parser.ParsedMessage
@@ -132,10 +133,15 @@ object VerificationEngine {
 
         // Stage 3: account
         val match = matchAccount(p, accounts)
+        // Money coming IN never waits for the person: when the bank names an account/IBAN tail we do not know (or two accounts fit),
+        // it goes to the bank's main money account (a card that is not a credit card; the oldest one). The balance is then not forced to the bank's figure.
+        val incoming = p.direction == TxDirection.CREDIT
+        var guessed = false
+        fun mainAccount(c: List<AccountView>): AccountView? = c.filter { it.type != AccountType.CREDIT_CARD }.minByOrNull { it.id }?.also { guessed = true }
         val account: AccountView? = when (match) {
             is AccountMatch.Unique -> match.account
-            is AccountMatch.Ambiguous -> { review += Reason.ACCOUNT_AMBIGUOUS; null }
-            is AccountMatch.TailUnknown -> { review += Reason.CARD_TAIL_UNKNOWN; null }
+            is AccountMatch.Ambiguous -> (if (incoming) mainAccount(match.candidates) else null) ?: run { review += Reason.ACCOUNT_AMBIGUOUS; null }
+            is AccountMatch.TailUnknown -> (if (incoming) mainAccount(match.bankAccounts) else null) ?: run { review += Reason.CARD_TAIL_UNKNOWN; null }
             AccountMatch.None -> { review += Reason.ACCOUNT_NOT_FOUND; null }
         }
         if (account != null && p.currency != null && account.currency != p.currency && Issue.FOREIGN_CURRENCY !in p.issues) review += Reason.CURRENCY_MISMATCH
@@ -146,7 +152,7 @@ object VerificationEngine {
                 Verification(CaptureStatus.REJECTED, listOf(Reason.REJECTED_BY_BANK), account, Effect.REJECT_RECORD)
             else Verification(CaptureStatus.REJECTED, listOf(Reason.REJECTED_BY_BANK), null, Effect.NONE)
         }
-        if (dup == DupState.SOFT) review += Reason.SOFT_DUPLICATE
+        if (dup == DupState.SOFT && !incoming) review += Reason.SOFT_DUPLICATE
         if (p.status == ParsedStatus.PENDING) {
             return if (account != null && review.isEmpty())
                 Verification(CaptureStatus.PENDING_HOLD, listOf(Reason.NOT_FINAL), account, Effect.PENDING_RECORD)
@@ -162,7 +168,7 @@ object VerificationEngine {
             val reported = p.balanceAfterHalalas
             if (!account.baselineKnown) {
                 // starting balance unknown: nothing to cross-check against; the first reported balance becomes the baseline
-            } else if (reported != null && account.type != AccountType.CREDIT_CARD) {
+            } else if (reported != null && account.type != AccountType.CREDIT_CARD && !guessed) {
                 // the bank's own figure wins: a difference never holds the operation back, the balance is simply set to what the bank says
                 if (reported == expected) verified = true else align = reported
             }

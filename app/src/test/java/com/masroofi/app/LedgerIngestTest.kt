@@ -186,6 +186,22 @@ class LedgerIngestTest {
         assertEquals(497_000, env.balance(acc))
     }
 
+    @Test fun incoming_transfer_to_an_unknown_account_tail_goes_to_the_banks_main_account_without_review() {
+        // banks print the ACCOUNT/IBAN tail on incoming transfers, which can differ from the card the person linked
+        val r = env.notify("حوالة واردة بمبلغ 1,000.00 SAR إلى حسابك ****9876 من: خالد\nرقم المرجع: Q1\nالرصيد: 9,999.00 SAR", sender = "AlRajhiBank")
+        assertEquals(CaptureStatus.CONFIRMED, r.status)
+        assertTrue(r.reasons.isEmpty())
+        assertEquals(600_000, env.balance(acc))           // guessed account: the printed balance is NOT forced onto it
+        assertTrue(integrity().isEmpty())
+    }
+
+    @Test fun the_same_incoming_amount_twice_without_a_reference_is_still_recorded() {
+        val m = "حوالة واردة بمبلغ 500.00 SAR إلى حسابك ****1234 من: خالد"
+        assertEquals(CaptureStatus.CONFIRMED, env.notify(m, advanceMs = 1000).status)
+        assertEquals(CaptureStatus.CONFIRMED, env.notify(m, advanceMs = 120_000).status)
+        assertEquals(600_000, env.balance(acc))
+    }
+
     @Test fun unknown_card_tail_needs_review() {
         val r = env.notify("شراء عبر نقاط البيع مبلغ: SAR 75.00 بطاقة: ***9999 لدى: STARBUCKS")
         assertEquals(CaptureStatus.NEEDS_REVIEW, r.status)
