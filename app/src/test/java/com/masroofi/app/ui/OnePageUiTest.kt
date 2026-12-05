@@ -70,6 +70,8 @@ class OnePageUiTest {
         rule.onNodeWithTag("balance").assertExists()
         rule.onNodeWithTag("spent-total").assertExists()
         rule.onNodeWithTag("income-total").assertExists()
+        rule.onNodeWithTag("net-total").assertExists()
+        rule.onNodeWithText("مكتسب").assertExists(); rule.onNodeWithText("أنفقت").assertExists(); rule.onNodeWithText("الصافي").assertExists()
         val parties = runBlocking { c.db.transactions().observePartyTotals(0, Long.MAX_VALUE).first() }
         assertEquals(2, parties.size)                       // per party, merged: STARBUCKS twice = one row
         parties.forEach { rule.onNodeWithTag("party-${it.merchant}").assertExists() }

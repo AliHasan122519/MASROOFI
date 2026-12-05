@@ -119,14 +119,19 @@ fun OnePageScreen(vm: AppViewModel, nav: NavController) {
             FilterChip(yearly, { yearly = true }, label = { Text("هذه السنة") }, modifier = Modifier.testTag("period-year"))
         }
         val spent = parties.sumOf { it.total }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        val net = income - spent
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("صرفت", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                MoneyText(spent, sizeSp = 24, color = Palette.Expense, modifier = Modifier.testTag("spent-total"))
+                Text("مكتسب", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MoneyText(income, sizeSp = 18, color = Palette.Income, modifier = Modifier.testTag("income-total"))
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text("دخل", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                MoneyText(income, sizeSp = 24, color = Palette.Income, modifier = Modifier.testTag("income-total"))
+            Column(Modifier.weight(1f)) {
+                Text("أنفقت", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MoneyText(spent, sizeSp = 18, color = Palette.Expense, modifier = Modifier.testTag("spent-total"))
+            }
+            Column(Modifier.weight(1f)) {
+                Text("الصافي", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MoneyText(net, sizeSp = 18, color = if (net < 0) Palette.Expense else Palette.Income, modifier = Modifier.testTag("net-total"))
             }
         }
         if (parties.isEmpty()) Text("ستظهر هنا الجهات التي صرفت عليها فور وصول أول عملية من بنكك.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("no-parties"))

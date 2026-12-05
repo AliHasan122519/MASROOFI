@@ -1,10 +1,10 @@
 {
-  "versionCode": 19,
-  "versionName": "1.4.12",
-  "apkUrl": "masroofi-1.4.12.apk",
-  "sha256": "bd765f8dc3e1ee43ec05c21e7a8baf8dca11a0f7526645fd564c6c983569f187",
+  "versionCode": 20,
+  "versionName": "1.4.13",
+  "apkUrl": "masroofi-1.4.13.apk",
+  "sha256": "ea4d591cd21a56cdfc046f543c2901b0f082e636a2d05cfd417b55b606d1bc8a",
   "sizeBytes": 3219386,
   "notes": [
-    "زر إخفاء رصيد البطاقة في الصفحة الرئيسية (يخفي مبلغ البطاقة فقط)"
+    "ثلاث خانات في الصفحة الرئيسية: مكتسب، أنفقت، الصافي"
   ]
 }
