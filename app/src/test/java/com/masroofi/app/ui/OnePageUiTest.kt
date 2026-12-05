@@ -84,6 +84,12 @@ class OnePageUiTest {
         assertTrue(id > 0)
     }
 
+    @Test fun earnedIsOnTheRightNetInTheMiddleSpentOnTheLeft() {
+        card(5_000); show(); settle()
+        fun x(tag: String) = rule.onNodeWithTag(tag).getBoundsInRoot().left.value
+        assertTrue(x("income-total") > x("net-total")); assertTrue(x("net-total") > x("spent-total"))
+    }
+
     @Test fun hideButtonHidesOnlyTheCardBalance() {
         card(5_000); show(); settle()
         rule.onNodeWithTag("balance").assertExists(); rule.onNodeWithTag("spent-total").assertExists()

@@ -126,12 +126,12 @@ fun OnePageScreen(vm: AppViewModel, nav: NavController) {
                 MoneyText(income, sizeSp = 18, color = Palette.Income, modifier = Modifier.testTag("income-total"))
             }
             Column(Modifier.weight(1f)) {
-                Text("أنفقت", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                MoneyText(spent, sizeSp = 18, color = Palette.Expense, modifier = Modifier.testTag("spent-total"))
-            }
-            Column(Modifier.weight(1f)) {
                 Text("الصافي", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 MoneyText(net, sizeSp = 18, color = if (net < 0) Palette.Expense else Palette.Income, modifier = Modifier.testTag("net-total"))
+            }
+            Column(Modifier.weight(1f)) {
+                Text("أنفقت", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MoneyText(spent, sizeSp = 18, color = Palette.Expense, modifier = Modifier.testTag("spent-total"))
             }
         }
         if (parties.isEmpty()) Text("ستظهر هنا الجهات التي صرفت عليها فور وصول أول عملية من بنكك.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("no-parties"))

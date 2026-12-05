@@ -1,10 +1,10 @@
 {
-  "versionCode": 20,
-  "versionName": "1.4.13",
-  "apkUrl": "masroofi-1.4.13.apk",
-  "sha256": "ea4d591cd21a56cdfc046f543c2901b0f082e636a2d05cfd417b55b606d1bc8a",
+  "versionCode": 21,
+  "versionName": "1.4.14",
+  "apkUrl": "masroofi-1.4.14.apk",
+  "sha256": "c08afef948f2fb2d6366f51f3c2e83eba113cbad75b40a69d5af9383617de61c",
   "sizeBytes": 3219386,
   "notes": [
-    "ثلاث خانات في الصفحة الرئيسية: مكتسب، أنفقت، الصافي"
+    "ترتيب الخانات: مكتسب يميناً، الصافي وسطاً، أنفقت يساراً"
   ]
 }
